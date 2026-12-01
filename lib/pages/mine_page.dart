@@ -605,106 +605,144 @@ class MinePage extends StatelessWidget {
     final oldPwdCtrl = TextEditingController();
     final newPwdCtrl = TextEditingController();
     final confirmPwdCtrl = TextEditingController();
+    bool isSaving = false;
+    String? errorMsg;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('修改我的密码'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: oldPwdCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: '原密码',
-                  hintText: '请输入当前密码',
-                  border: OutlineInputBorder(),
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('修改我的密码'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: oldPwdCtrl,
+                  obscureText: true,
+                  enabled: !isSaving,
+                  decoration: const InputDecoration(
+                    labelText: '原密码',
+                    hintText: '请输入当前密码',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: newPwdCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: '新密码',
-                  hintText: '至少 6 位',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newPwdCtrl,
+                  obscureText: true,
+                  enabled: !isSaving,
+                  decoration: const InputDecoration(
+                    labelText: '新密码',
+                    hintText: '至少 6 位',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: confirmPwdCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: '确认新密码',
-                  hintText: '请再次输入新密码',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPwdCtrl,
+                  obscureText: true,
+                  enabled: !isSaving,
+                  decoration: const InputDecoration(
+                    labelText: '确认新密码',
+                    hintText: '请再次输入新密码',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              ),
-            ],
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(color: Colors.red, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final oldP = oldPwdCtrl.text.trim();
+                      final newP = newPwdCtrl.text.trim();
+                      final confP = confirmPwdCtrl.text.trim();
+
+                      if (newP.length < 6) {
+                        setDialogState(() => errorMsg = '新密码长度不能少于 6 位');
+                        return;
+                      }
+
+                      if (newP != confP) {
+                        setDialogState(() => errorMsg = '两次输入的新密码不一致');
+                        return;
+                      }
+
+                      setDialogState(() {
+                        isSaving = true;
+                        errorMsg = null;
+                      });
+
+                      var currentU = provider.currentUserObj;
+                      if (currentU != null && currentU.password != oldP) {
+                        // 若本地原密码不匹配，先静默对齐一次云端最新密码再复核
+                        await provider.syncUsersFromCloud();
+                        currentU = provider.currentUserObj;
+                      }
+
+                      if (currentU == null) {
+                        setDialogState(() {
+                          isSaving = false;
+                          errorMsg = '当前登录状态已失效，请重新登录';
+                        });
+                        return;
+                      }
+
+                      if (currentU.password != oldP) {
+                        setDialogState(() {
+                          isSaving = false;
+                          errorMsg = '原密码不正确，请核对后重试';
+                        });
+                        return;
+                      }
+
+                      final res = await provider.changePasswordWithSync(
+                          currentU.id, newP);
+                      final synced = res['syncedToCloud'] == true;
+                      final msg =
+                          res['message'] as String? ?? '密码修改完成';
+
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(synced ? '✅ $msg' : '⚠️ $msg'),
+                            backgroundColor:
+                                synced ? Colors.green : Colors.orange,
+                            duration: const Duration(seconds: 4),
+                          ),
+                        );
+                      }
+                    },
+              child: isSaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('确认修改'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final oldP = oldPwdCtrl.text.trim();
-              final newP = newPwdCtrl.text.trim();
-              final confP = confirmPwdCtrl.text.trim();
-
-              final currentU = provider.currentUserObj;
-              if (currentU != null && currentU.password != oldP) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('原密码不正确'),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-                return;
-              }
-
-              if (newP.length < 6) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('新密码长度不能少于 6 位'),
-                    backgroundColor: Colors.orange,
-                  ),
-                );
-                return;
-              }
-
-              if (newP != confP) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('两次输入的新密码不一致'),
-                    backgroundColor: Colors.orange,
-                  ),
-                );
-                return;
-              }
-
-              if (currentU != null) {
-                await provider.resetUserPassword(currentU.id, newP);
-              }
-
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('✅ 密码修改成功！请妥善保管新密码'),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              }
-            },
-            child: const Text('确认修改'),
-          ),
-        ],
       ),
     );
   }

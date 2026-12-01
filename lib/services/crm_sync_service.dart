@@ -105,6 +105,7 @@ class CrmSyncService {
 
   /// 获取云端所有员工账号
   Future<List<AppUser>?> fetchUsers() async {
+    if (disableSyncForTesting) return null;
     final baseUrl = _activeBaseUrl ?? 'https://crm-app-ojs3.onrender.com';
     try {
       final res = await http
@@ -124,6 +125,7 @@ class CrmSyncService {
 
   /// 保存单个或批量员工账号到云端
   Future<bool> saveUsers(List<AppUser> users) async {
+    if (disableSyncForTesting) return true;
     if (users.isEmpty) return true;
     final baseUrl = _activeBaseUrl ?? 'https://crm-app-ojs3.onrender.com';
 
@@ -147,8 +149,14 @@ class CrmSyncService {
     return false;
   }
 
+  /// 精准保存单个员工账号（用于修改密码/资料，避免全量广播覆盖其他端）
+  Future<bool> saveUser(AppUser user) async {
+    return saveUsers([user]);
+  }
+
   /// 删除单个员工账号
   Future<bool> deleteUser(String id) async {
+    if (disableSyncForTesting) return true;
     final baseUrl = _activeBaseUrl ?? 'https://crm-app-ojs3.onrender.com';
 
     try {

@@ -230,8 +230,11 @@ class AppProvider extends ChangeNotifier {
 
     if (_users.isEmpty) {
       _initDefaultUsers();
+      // 🛡️ 仅落盘本地兜底，绝不把新设备初始默认密码 admin123 反推覆盖云端！
+      await _saveUsersLocalOnly();
+    } else {
+      await _saveUsersLocalOnly();
     }
-    await _saveUsersLocal();
 
     // 恢复登录态
     final currentUserId = prefs.getString('crm_current_user_id');
@@ -488,13 +491,34 @@ class AppProvider extends ChangeNotifier {
     );
   }
 
-  /// 保存用户列表到本地并异步广播到云端同步服务
-  Future<void> _saveUsersLocal() async {
+  /// 仅保存用户列表到本地（不触发云端广播，防止新设备默认密码反向覆盖云端）
+  Future<void> _saveUsersLocalOnly() async {
     final prefs = await SharedPreferences.getInstance();
     final json = jsonEncode(_users.map((u) => u.toJson()).toList());
     await prefs.setString('crm_users', json);
-    // 异步同步到云端服务器
-    unawaited(_crmSyncService.saveUsers(_users));
+  }
+
+  /// 按时间戳优先策略挑选更新后的用户记录（防止旧设备/默认初始密码覆盖新改的密码）
+  static AppUser _pickNewerUser(AppUser remote, AppUser local) {
+    final ru = remote.updatedAt;
+    final lu = local.updatedAt;
+    if (ru != null && lu != null) {
+      return lu.isAfter(ru) ? local : remote;
+    }
+    if (lu != null && ru == null) {
+      return local;
+    }
+    if (ru != null && lu == null) {
+      return remote;
+    }
+    // 若双方均无 updatedAt，保护非系统初始化的记录与已修改的非默认密码
+    final localIsDefaultInit = local.createdBy == '系统初始化' &&
+        (local.password == 'admin123' || local.password == '123456');
+    final remoteIsDefaultInit = remote.createdBy == '系统初始化' &&
+        (remote.password == 'admin123' || remote.password == '123456');
+    if (localIsDefaultInit && !remoteIsDefaultInit) return remote;
+    if (remoteIsDefaultInit && !localIsDefaultInit) return local;
+    return remote;
   }
 
   /// 从云端拉取并双向同步员工账号列表
@@ -513,29 +537,52 @@ class AppProvider extends ChangeNotifier {
         final cleanRemote =
             remoteUsers.where((u) => !mockUserIds.contains(u.id)).toList();
 
-        // 🛡️ 智能对齐合并：以云端为权威来源，并支持本地离线自建账号
+        // 🛡️ 智能对齐合并：按 updatedAt 最新为准，禁止新设备默认密码覆盖云端已修改密码
         final Map<String, AppUser> dedupByUsername = {};
-        // 优先载入云端最新账号
+        final List<AppUser> needsUpload = [];
+
         for (final ru in cleanRemote) {
           final existing = dedupByUsername[ru.username];
           if (existing == null) {
             dedupByUsername[ru.username] = ru;
-          } else if (existing.phone.isEmpty && ru.phone.isNotEmpty) {
-            dedupByUsername[ru.username] = ru;
+          } else {
+            dedupByUsername[ru.username] = _pickNewerUser(existing, ru);
           }
         }
-        // 兼容本地尚未同步到云端的新建有效账号（排除已废弃测试ID）
-        for (final u in _users.where((u) => !mockUserIds.contains(u.id))) {
-          if (!dedupByUsername.containsKey(u.username)) {
-            dedupByUsername[u.username] = u;
+
+        for (final lu in _users.where((u) => !mockUserIds.contains(u.id))) {
+          if (!dedupByUsername.containsKey(lu.username)) {
+            // 仅当本地账号不是默认系统初始兜底账号，且云端缺失时才补充上传
+            if (lu.createdBy != '系统初始化') {
+              dedupByUsername[lu.username] = lu;
+              needsUpload.add(lu);
+            }
+          } else {
+            final winner = _pickNewerUser(dedupByUsername[lu.username]!, lu);
+            if (identical(winner, lu) &&
+                (lu.password != dedupByUsername[lu.username]!.password ||
+                    lu.updatedAt != dedupByUsername[lu.username]!.updatedAt)) {
+              dedupByUsername[lu.username] = lu;
+              needsUpload.add(lu);
+            }
           }
         }
 
         _users.clear();
         _users.addAll(dedupByUsername.values);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-            'crm_users', jsonEncode(_users.map((u) => u.toJson()).toList()));
+        if (_currentUserObj != null) {
+          final refreshedSelf = _users
+              .where((u) => u.id == _currentUserObj!.id)
+              .firstOrNull;
+          if (refreshedSelf != null) {
+            _currentUserObj = refreshedSelf;
+            _currentUser = refreshedSelf.name;
+          }
+        }
+        await _saveUsersLocalOnly();
+        if (needsUpload.isNotEmpty) {
+          unawaited(_crmSyncService.saveUsers(needsUpload));
+        }
         notifyListeners();
         return true;
       } else if (remoteUsers != null && remoteUsers.isEmpty && _users.isNotEmpty) {
@@ -636,8 +683,10 @@ class AppProvider extends ChangeNotifier {
       return {'success': false, 'message': '该账号名已存在，请使用其他账号名'};
     }
 
-    _users.add(newUser);
-    await _saveUsersLocal();
+    final stamped = newUser.copyWith(updatedAt: newUser.updatedAt ?? DateTime.now());
+    _users.add(stamped);
+    await _saveUsersLocalOnly();
+    unawaited(_crmSyncService.saveUser(stamped));
     notifyListeners();
     return {'success': true, 'message': '员工账号添加成功'};
   }
@@ -646,12 +695,14 @@ class AppProvider extends ChangeNotifier {
   Future<bool> updateUser(AppUser updatedUser) async {
     final idx = _users.indexWhere((u) => u.id == updatedUser.id);
     if (idx != -1) {
-      _users[idx] = updatedUser;
-      if (_currentUserObj?.id == updatedUser.id) {
-        _currentUserObj = updatedUser;
-        _currentUser = updatedUser.name;
+      final stamped = updatedUser.copyWith(updatedAt: DateTime.now());
+      _users[idx] = stamped;
+      if (_currentUserObj?.id == stamped.id) {
+        _currentUserObj = stamped;
+        _currentUser = stamped.name;
       }
-      await _saveUsersLocal();
+      await _saveUsersLocalOnly();
+      unawaited(_crmSyncService.saveUser(stamped));
       notifyListeners();
       return true;
     }
@@ -679,8 +730,13 @@ class AppProvider extends ChangeNotifier {
       }
     }
 
-    _users[idx] = user.copyWith(isActive: !user.isActive);
-    await _saveUsersLocal();
+    final stamped = user.copyWith(
+      isActive: !user.isActive,
+      updatedAt: DateTime.now(),
+    );
+    _users[idx] = stamped;
+    await _saveUsersLocalOnly();
+    unawaited(_crmSyncService.saveUser(stamped));
     notifyListeners();
     return {
       'success': true,
@@ -689,19 +745,38 @@ class AppProvider extends ChangeNotifier {
     };
   }
 
-  /// 重置密码
+  /// 重置密码（兼容旧接口并真正等待云端同步落盘）
   Future<bool> resetUserPassword(String userId, String newPassword) async {
+    final res = await changePasswordWithSync(userId, newPassword);
+    return res['success'] == true;
+  }
+
+  /// 修改/重置密码并真实等待云端同步确认（返回云端同步状态，彻底杜绝假成功）
+  Future<Map<String, dynamic>> changePasswordWithSync(
+      String userId, String newPassword) async {
     final idx = _users.indexWhere((u) => u.id == userId);
-    if (idx != -1) {
-      _users[idx] = _users[idx].copyWith(password: newPassword.trim());
-      if (_currentUserObj?.id == userId) {
-        _currentUserObj = _users[idx];
-      }
-      await _saveUsersLocal();
-      notifyListeners();
-      return true;
+    if (idx == -1) {
+      return {'success': false, 'syncedToCloud': false, 'message': '用户不存在'};
     }
-    return false;
+    final stamped = _users[idx].copyWith(
+      password: newPassword.trim(),
+      updatedAt: DateTime.now(),
+    );
+    _users[idx] = stamped;
+    if (_currentUserObj?.id == userId) {
+      _currentUserObj = stamped;
+    }
+    await _saveUsersLocalOnly();
+    notifyListeners();
+
+    final cloudOk = await _crmSyncService.saveUser(stamped);
+    return {
+      'success': true,
+      'syncedToCloud': cloudOk,
+      'message': cloudOk
+          ? '密码已修改并同步到云端！'
+          : '新密码已保存至本机，云端服务器唤醒中（稍后将自动同步）',
+    };
   }
 
   /// 删除账号
@@ -719,7 +794,7 @@ class AppProvider extends ChangeNotifier {
     }
 
     _users.removeWhere((u) => u.id == userId);
-    await _saveUsersLocal();
+    await _saveUsersLocalOnly();
     unawaited(_crmSyncService.deleteUser(userId));
     notifyListeners();
     return {'success': true, 'message': '账号已成功删除'};

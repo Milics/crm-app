@@ -357,14 +357,63 @@ void main() async {
         final list = readTable(usersFile);
         final map = {for (var item in list) item['id']: item};
 
+        // 🛡️ 防覆盖合并：阻止任何无 updatedAt 的默认初始密码覆盖已修改过的新密码
+        Map<String, dynamic> pickNewerUser(
+            Map<String, dynamic> existing, Map<String, dynamic> incoming) {
+          final eu = existing['updatedAt'] != null
+              ? DateTime.tryParse(existing['updatedAt'].toString())
+              : null;
+          final iu = incoming['updatedAt'] != null
+              ? DateTime.tryParse(incoming['updatedAt'].toString())
+              : null;
+          if (eu != null && iu != null) {
+            return iu.isBefore(eu) ? existing : incoming;
+          }
+          if (eu != null && iu == null) {
+            return existing;
+          }
+          if (iu != null && eu == null) {
+            return incoming;
+          }
+          final incomingIsInitDefault =
+              incoming['createdBy'] == '系统初始化' &&
+                  (incoming['password'] == 'admin123' ||
+                      incoming['password'] == '123456');
+          final existingIsInitDefault =
+              existing['createdBy'] == '系统初始化' &&
+                  (existing['password'] == 'admin123' ||
+                      existing['password'] == '123456');
+          if (incomingIsInitDefault && !existingIsInitDefault) {
+            return existing;
+          }
+          return incoming;
+        }
+
+        void mergeIncomingUser(Map<String, dynamic> m) {
+          final id = m['id'];
+          if (id == null) return;
+          if (map.containsKey(id)) {
+            map[id] = pickNewerUser(map[id]!, m);
+          } else {
+            // 若同 username 已存在记录，按时间戳比较更新而非新增重复账号
+            final sameUserEntry = map.values
+                .where((ex) => ex['username'] == m['username'])
+                .firstOrNull;
+            if (sameUserEntry != null) {
+              final winner = pickNewerUser(sameUserEntry, m);
+              map[sameUserEntry['id']] = winner;
+            } else {
+              map[id] = m;
+            }
+          }
+        }
+
         if (body is List) {
           for (var item in body) {
-            final m = Map<String, dynamic>.from(item);
-            if (m['id'] != null) map[m['id']] = m;
+            mergeIncomingUser(Map<String, dynamic>.from(item));
           }
         } else if (body is Map) {
-          final m = Map<String, dynamic>.from(body);
-          if (m['id'] != null) map[m['id']] = m;
+          mergeIncomingUser(Map<String, dynamic>.from(body));
         }
 
         final resultList = map.values.toList();

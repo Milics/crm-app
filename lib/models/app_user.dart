@@ -28,6 +28,7 @@ class AppUser {
   final bool canManageMaterials; // 是否允许编辑公共话术与物料库
   final DateTime createdAt; // 创建时间
   final String createdBy; // 创建人姓名/账号
+  final DateTime? updatedAt; // 最近一次信息/密码更新时间（用于多端防覆盖比较）
 
   AppUser({
     required this.id,
@@ -40,6 +41,7 @@ class AppUser {
     bool? canManageMaterials,
     DateTime? createdAt,
     this.createdBy = '系统',
+    this.updatedAt,
   })  : canManageMaterials = canManageMaterials ?? (role == UserRole.superAdmin),
         createdAt = createdAt ?? DateTime.now();
 
@@ -56,6 +58,7 @@ class AppUser {
     bool? isActive,
     String? phone,
     bool? canManageMaterials,
+    DateTime? updatedAt,
   }) {
     return AppUser(
       id: id,
@@ -68,6 +71,7 @@ class AppUser {
       canManageMaterials: canManageMaterials ?? this.canManageMaterials,
       createdAt: createdAt,
       createdBy: createdBy,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -83,6 +87,7 @@ class AppUser {
       'canManageMaterials': canManageMaterials,
       'createdAt': createdAt.toIso8601String(),
       'createdBy': createdBy,
+      if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     };
   }
 
@@ -104,6 +109,9 @@ class AppUser {
           ? DateTime.tryParse(json['createdAt']) ?? DateTime.now()
           : DateTime.now(),
       createdBy: json['createdBy'] ?? '系统',
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'])
+          : null,
     );
   }
 }
