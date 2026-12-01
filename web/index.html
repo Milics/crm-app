@@ -16,11 +16,9 @@
   <meta name="apple-mobile-web-app-title" content="招生CRM">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- 极速预加载核心资源 (Preload Pipeline) -->
+  <!-- 极速预加载核心脚本 (Preload Pipeline) -->
   <link rel="preload" href="flutter_bootstrap.js" as="script">
   <link rel="preload" href="main.dart.js" as="script">
-  <link rel="preload" href="canvaskit/canvaskit.wasm" as="fetch" type="application/wasm" crossorigin="anonymous">
-  <link rel="preload" href="canvaskit/canvaskit.js" as="script">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -243,10 +241,21 @@
 
     // 🛡️ 自动彻底解除任何残留的 ServiceWorker 挂起死锁（CRM 全面直连核心引擎）
     if ('serviceWorker' in navigator) {
+      var hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.getRegistrations().then(function(regs) {
-        for (var i = 0; i < regs.length; i++) {
-          regs[i].unregister();
-        }
+        if (!regs || regs.length === 0) return;
+        Promise.all(regs.map(function(r) { return r.unregister(); })).then(function() {
+          if ('caches' in window) {
+            caches.keys().then(function(keys) {
+              return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+            }).catch(function(){});
+          }
+          // 若当前桌面PWA正被旧版ServiceWorker控制，清洗完后自动刷新一次恢复新版
+          if (hadController && !sessionStorage.getItem('crm_sw_purged')) {
+            sessionStorage.setItem('crm_sw_purged', '1');
+            window.location.reload();
+          }
+        });
       }).catch(function(){});
     }
 
@@ -307,34 +316,18 @@
       }, 350);
     }
 
-    // 超过 3 秒若未进入，立即显示快捷修复与重连选项，绝不让用户干等
+    // 超过 4 秒若未收到首帧，显示快捷修复与重连选项（保持进度卡片可见，避免变成无任何提示的纯蓝屏）
     setTimeout(function() {
       if (!splashDismissed) {
         var slowTip = document.getElementById('slow-network-tip');
         if (slowTip) {
           slowTip.style.display = 'block';
-          slowTip.innerHTML = '<div style="font-size: 11.5px; color: rgba(255,255,255,0.9); margin-bottom: 8px;">若卡在加载页，点击下方极速自愈进入系统</div>' +
+          slowTip.innerHTML = '<div style="font-size: 11.5px; color: rgba(255,255,255,0.9); margin-bottom: 8px;">若卡在加载页，点击下方清缓存修复进入</div>' +
             '<button class="reload-btn" onclick="emergencyClearPwaCache()" style="background:#FFF;color:#1565C0;margin-right:8px;">⚡ 极速修复进入</button>' +
             '<button class="reload-btn" onclick="location.reload()" style="background:rgba(255,255,255,0.25);color:#FFF;">重新连接</button>';
         }
       }
-    }, 3000);
-
-    // 超过 5.5 秒终极看门狗强制保底：检查 Flutter 是否已就绪，若已就绪强制淡出启动页
-    setTimeout(function() {
-      if (!splashDismissed) {
-        console.warn("Watchdog triggered: forcing hide splash.");
-        if (
-          document.querySelector('flutter-view') ||
-          document.querySelector('flt-glass-pane') ||
-          document.querySelector('flt-scene-host') ||
-          document.querySelector('canvas') ||
-          document.body.getAttribute('flt-renderer')
-        ) {
-          hideSplash();
-        }
-      }
-    }, 5500);
+    }, 4000);
 
     function hideSplash() {
       if (splashDismissed) return;
@@ -354,22 +347,8 @@
       }
     }
 
-    // 监听 Flutter 首帧就绪信号
+    // 严格仅在 Flutter 完成首帧真实绘制后隐藏启动页，避免引擎容器刚挂载但未绘制时露出空白蓝屏
     window.addEventListener('flutter-first-frame', hideSplash);
-
-    // DOM 感知检测轮询（极速响应，每 50ms 检查一次）
-    var domCheck = setInterval(function() {
-      if (
-        document.querySelector('flutter-view') ||
-        document.querySelector('flt-glass-pane') ||
-        document.querySelector('flt-scene-host') ||
-        document.querySelector('canvas') ||
-        document.body.getAttribute('flt-renderer')
-      ) {
-        clearInterval(domCheck);
-        hideSplash();
-      }
-    }, 50);
 
     // ══════════════════════════════════════════════════════════════
     // 🛡️ iOS Safari / Android PWA 边缘滑动手势与历史栈多重安全盾

@@ -1,8 +1,8 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.10",
-  "title": "发现新版本 V1.0.10",
-  "changelog": "1. 全新上线「底部24小时中文双列滚轮时间选择器」（方案一），彻底告别英文表盘与AM/PM切换\n2. 支持「5分钟快捷 / 1分钟精确」一键切换，自带常用回访时段快捷直达与时间实时预览\n3. 覆盖新增回访、新建线索、转报名全部时间选择场景，统一改为24小时制中文展示\n4. 全系统 86 项自动化回归测试全绿通过",
+  "versionCode": 12,
+  "versionName": "1.0.11",
+  "title": "发现新版本 V1.0.11",
+  "changelog": "1. 彻底根治手机 Safari 添加到桌面 PWA 模式卡死在加载蓝屏的问题（去除 Web 端首屏阻塞性 Firebase gstatic 脚本加载）\n2. 屏蔽 CanvasKit 对境外字体域名的阻塞请求，全部收敛为同源极速启动\n3. 优化启动屏消隐时机为严格等待首帧绘制完成，并增加旧版 ServiceWorker 自毁清理自愈\n4. 包含 V1.0.10 底部 24 小时中文双列滚轮时间选择器全部特性",
   "downloadUrl": "https://milics.github.io/crm-app/download.html",
   "forceUpdate": false,
   "publishTime": "2026-12-01"

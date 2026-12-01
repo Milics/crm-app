@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -12,12 +14,10 @@ import 'utils/platform_init.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ensurePlatformPluginsInitialized();
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  } catch (e) {
-    debugPrint('⚠️ [Firebase] 初始化提示 (未配置或离线时将自动运行在本地模式): $e');
+  // 🛡️ Web端（特别是iOS Safari与桌面PWA）严禁在首屏前阻塞等待Firebase初始化，
+  // 否则firebase_core_web会动态加载gstatic.com境外脚本导致国内网络卡死在加载蓝屏。
+  if (!kIsWeb) {
+    unawaited(_initFirebaseSafely());
   }
 
   runApp(
@@ -26,6 +26,16 @@ void main() async {
       child: const CrmApp(),
     ),
   );
+}
+
+Future<void> _initFirebaseSafely() async {
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    ).timeout(const Duration(seconds: 3));
+  } catch (e) {
+    debugPrint('⚠️ [Firebase] 初始化提示 (未配置或离线时将自动运行在本地模式): $e');
+  }
 }
 
 class CrmApp extends StatelessWidget {
