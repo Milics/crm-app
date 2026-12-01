@@ -55938,7 +55938,7 @@ q=n?"\u5df2\u8fde\u901a":"\u79bb\u7ebf\u6a21\u5f0f"
 n=n?B.az:B.aF
 r.push(A.lv(n,B.Tq,B.n7,new A.arn(s,a,b),"\u7ed1\u5b9a\u4e91\u7aef\u514d\u8d39\u57df\u540d\uff0c\u5b9e\u73b0\u5f02\u5730\u514d\u5f00\u7535\u8111\u5b9e\u65f6\u4e92\u901a","\u4e91\u7aef\u540c\u6b65\u4e0e\u516c\u7f51\u914d\u7f6e",p,q))
 r.push(A.lv(p,B.oG,B.O3,new A.aro(s,a,b),"\u4fee\u6539\u5f53\u524d\u8d26\u53f7\u7684\u767b\u5f55\u5bc6\u7801","\u4fee\u6539\u6211\u7684\u5bc6\u7801",p,p))
-r.push(A.lv(p,B.Tl,B.n,new A.arp(a),"\u5f53\u524d\u7248\u672c V1.0.11\uff08\u70b9\u51fb\u68c0\u6d4b\u4e91\u7aef\u6700\u65b0\u7248\u5e76\u4e00\u952e\u66f4\u65b0\uff09","\u68c0\u67e5\u8f6f\u4ef6\u66f4\u65b0",p,p))
+r.push(A.lv(p,B.Tl,B.n,new A.arp(a),"\u5f53\u524d\u7248\u672c V1.0.12\uff08\u70b9\u51fb\u68c0\u6d4b\u4e91\u7aef\u6700\u65b0\u7248\u5e76\u4e00\u952e\u66f4\u65b0\uff09","\u68c0\u67e5\u8f6f\u4ef6\u66f4\u65b0",p,p))
 r.push(A.lv(p,B.oE,B.t0,new A.arq(s,a),p,"\u5173\u4e8e CRM \u7cfb\u7edf",p,p))
 r.push(B.at)
 r.push(A.lv(p,B.S_,B.Z,new A.ari(s,a,b),p,"\u9000\u51fa\u767b\u5f55",B.Z,p))
@@ -56116,7 +56116,7 @@ $0(){return this.a.a=!1},
 $S:0}
 A.aqM.prototype={
 $1(a){var s="assets/images/logo.png",r=null,q=t.p,p=A.a6(A.a([A.lO(A.M(6),A.TR(s,new A.aqI(),B.k1,24,24),B.bq),B.E,B.ahX],q),B.k,B.e,B.i,0,r),o=A.M(16),n=A.aN(B.br,1)
-o=A.ac(A.a([A.S(r,A.lO(A.M(12),A.TR(s,new A.aqJ(),B.eY,r,r),B.bq),B.j,r,r,new A.U(B.im,r,n,o,r,r,B.m),r,64,r,r,B.ev,r,r,64),B.B,B.agU,B.al,A.r("\u7248\u672c\uff1aV1.0.11 (Release)",r,r,r,r,B.ae1,r,r,r),B.bQ,B.ahv,B.al,B.ai3],q),B.k,B.e,B.N)
+o=A.ac(A.a([A.S(r,A.lO(A.M(12),A.TR(s,new A.aqJ(),B.eY,r,r),B.bq),B.j,r,r,new A.U(B.im,r,n,o,r,r,B.m),r,64,r,r,B.ev,r,r,64),B.B,B.agU,B.al,A.r("\u7248\u672c\uff1aV1.0.12 (Release)",r,r,r,r,B.ae1,r,r,r),B.bQ,B.ahv,B.al,B.ai3],q),B.k,B.e,B.N)
 return A.hw(A.a([A.lh(B.oM,B.ajC,new A.aqK(a,this.a),r),A.eu(!1,B.ajg,r,r,r,r,r,r,new A.aqL(a),r,r)],q),o,r,p)},
 $S:26}
 A.aqI.prototype={
@@ -126766,7 +126766,7 @@ B.ahl=new A.O("\u5bf9\u8bdd\u6838\u5fc3\u8981\u70b9\u63d0\u70bc / \u5907\u6ce8",
 B.ahm=new A.O("\u8d26\u53f7\u7ba1\u7406",null,B.eM,null,null,null,null,null,null,null,null)
 B.Hp=new A.h(!0,B.h,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aho=new A.O("\u9000\u51fa",null,B.Hp,null,null,null,null,null,null,null,null)
-B.ahs=new A.O("\u4e13\u5347\u672c\u62db\u751f CRM  v1.0.11 (Release)",null,B.cJ,null,null,null,null,null,null,null,null)
+B.ahs=new A.O("\u4e13\u5347\u672c\u62db\u751f CRM  v1.0.12 (Release)",null,B.cJ,null,null,null,null,null,null,null,null)
 B.aht=new A.O("\u516c\u7f51\u4e91\u7aef\u57df\u540d / \u72ec\u7acb\u670d\u52a1\u5668\u5730\u5740\uff1a",null,B.eL,null,null,null,null,null,null,null,null)
 B.ahv=new A.O("\u9002\u7528\u5bf9\u8c61\uff1a\u4e13\u5347\u672c\u62db\u751f\u56e2\u961f / \u54a8\u8be2\u987e\u95ee",null,B.dJ,null,null,null,null,null,null,null,null)
 B.ahw=new A.O("\u6e05\u9664\u6240\u6709\u7b5b\u9009\u6761\u4ef6",null,null,null,null,null,null,null,null,null,null)

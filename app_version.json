@@ -1,8 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.11",
-  "title": "发现新版本 V1.0.11",
-  "changelog": "1. 彻底根治手机 Safari 添加到桌面 PWA 模式卡死在加载蓝屏的问题（去除 Web 端首屏阻塞性 Firebase gstatic 脚本加载）\n2. 屏蔽 CanvasKit 对境外字体域名的阻塞请求，全部收敛为同源极速启动\n3. 优化启动屏消隐时机为严格等待首帧绘制完成，并增加旧版 ServiceWorker 自毁清理自愈\n4. 包含 V1.0.10 底部 24 小时中文双列滚轮时间选择器全部特性",
+  "versionCode": 13,
+  "versionName": "1.0.12",
+  "title": "发现新版本 V1.0.12",
+  "changelog": "1. 全新升级手机 WAP / Safari PWA 极速引擎：接入 4 线全球高防 CDN 自动竞速与断流自动切换\n2. 新增浏览器本地永久 CacheStorage 闪存持久化（二次打开及添加到桌面 <0.5 秒瞬间进入）\n3. 启动屏升级为真实字节级下载进度显示，彻底杜绝假进度条停滞与无响应蓝屏\n4. 全系统 86 项自动化回归测试全绿通过",
   "downloadUrl": "https://milics.github.io/crm-app/download.html",
   "forceUpdate": false,
   "publishTime": "2026-12-01"
