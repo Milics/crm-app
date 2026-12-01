@@ -1921,10 +1921,10 @@ void main() {
       expect(enrolledList[3].wxNick, '袁睿琪', reason: '09-12 最早报名应排在最后一位');
     });
 
-    test('【QA 专项测试 30】生产环境业务数据绝对防清空与版本升级 V1.0.11+12 验证', () {
-      // 1. 验证应用升级版本号递增至 12 (1.0.11)
-      expect(AppUpgradeService.currentVersionCode, 12);
-      expect(AppUpgradeService.currentVersionName, '1.0.11');
+    test('【QA 专项测试 30】生产环境业务数据绝对防清空与版本升级 V1.0.12+13 验证', () {
+      // 1. 验证应用升级版本号递增至 13 (1.0.12)
+      expect(AppUpgradeService.currentVersionCode, 13);
+      expect(AppUpgradeService.currentVersionName, '1.0.12');
       expect(AppUpgradeService.fallbackVersionCheckUrl, contains('raw.githubusercontent.com'));
 
       // 2. 验证真实学员业务数据存在时，无法通过任何遗留方法误触清空

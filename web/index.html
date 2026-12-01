@@ -16,14 +16,13 @@
   <meta name="apple-mobile-web-app-title" content="招生CRM">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- 极速预加载核心脚本 (Preload Pipeline) -->
+  <!-- 仅预加载极轻量的引导脚本，大型核心包由多线CDN竞速与本地CacheStorage引擎智能调度 -->
   <link rel="preload" href="flutter_bootstrap.js" as="script">
-  <link rel="preload" href="main.dart.js" as="script">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <!-- 云端中枢首屏静默预热探针：在启动页展示期间提前激活 Render 休眠实例（不阻塞前端启动流程） -->
+  <!-- 云端中枢首屏静默预热探针：提前唤醒 Render 休眠实例（不阻塞前端启动） -->
   <script>
     (function() {
       try {
@@ -70,7 +69,7 @@
       align-items: center;
       justify-content: center;
       z-index: 999999;
-      transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       pointer-events: auto;
     }
 
@@ -80,13 +79,13 @@
       -webkit-backdrop-filter: blur(20px);
       border: 1px solid rgba(255, 255, 255, 0.32);
       border-radius: 28px;
-      padding: 38px 26px 32px;
+      padding: 36px 24px 30px;
       display: flex;
       flex-direction: column;
       align-items: center;
       box-shadow: 0 20px 48px rgba(0, 0, 0, 0.25);
-      max-width: 300px;
-      width: 84%;
+      max-width: 312px;
+      width: 86%;
     }
 
     .splash-logo {
@@ -98,7 +97,7 @@
       align-items: center;
       justify-content: center;
       box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-      margin-bottom: 20px;
+      margin-bottom: 18px;
       position: relative;
     }
 
@@ -118,46 +117,51 @@
     }
 
     .splash-subtitle {
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.9);
       font-size: 13px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
       text-align: center;
-      line-height: 1.4;
+      line-height: 1.45;
       min-height: 20px;
-      transition: color 0.3s ease;
+      transition: color 0.25s ease;
     }
 
-    /* 实时平滑进度条 */
     .progress-bar-container {
       width: 100%;
       height: 6px;
       background: rgba(255, 255, 255, 0.22);
       border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       position: relative;
     }
 
     .progress-bar-fill {
       height: 100%;
-      width: 15%;
+      width: 8%;
       background: linear-gradient(90deg, #64B5F6 0%, #FFFFFF 100%);
       border-radius: 10px;
       box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
-      transition: width 0.28s cubic-bezier(0.2, 0.8, 0.4, 1);
+      transition: width 0.2s ease-out;
     }
 
     .progress-percent {
       color: rgba(255, 255, 255, 0.95);
       font-size: 12px;
       font-weight: 600;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
+    }
+
+    .route-badge {
+      margin-top: 8px;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.72);
     }
 
     #error-display {
       display: none;
-      margin-top: 14px;
-      padding: 10px;
+      margin-top: 12px;
+      padding: 9px 10px;
       background: rgba(255, 60, 60, 0.25);
       border: 1px solid rgba(255, 120, 120, 0.5);
       border-radius: 10px;
@@ -167,19 +171,20 @@
       overflow-y: auto;
       text-align: left;
       word-break: break-all;
+      width: 100%;
     }
 
     #slow-network-tip {
       display: none;
-      margin-top: 16px;
+      margin-top: 14px;
       text-align: center;
     }
 
     .reload-btn {
-      background: rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.94);
       color: #1565C0;
       border: none;
-      padding: 7px 18px;
+      padding: 7px 14px;
       border-radius: 16px;
       font-size: 12px;
       font-weight: 700;
@@ -194,7 +199,7 @@
   </style>
 </head>
 <body>
-  <!-- 极速启动屏 -->
+  <!-- 极速启动屏（真实字节进度 + 本地缓存秒开） -->
   <div id="loading-splash">
     <div class="splash-card">
       <div class="splash-logo">
@@ -203,25 +208,55 @@
         </svg>
       </div>
       <div class="splash-title">专升本招生 CRM</div>
-      <div class="splash-subtitle" id="status-text">正在载入系统组件...</div>
-      
-      <!-- 动态进度条 -->
+      <div class="splash-subtitle" id="status-text">正在检测本地极速缓存...</div>
+
+      <!-- 真实进度条 -->
       <div class="progress-bar-container">
         <div class="progress-bar-fill" id="progress-bar-fill"></div>
       </div>
-      <div class="progress-percent" id="progress-percent">15%</div>
+      <div class="progress-percent" id="progress-percent">8%</div>
+      <div class="route-badge" id="route-badge">正在匹配最优极速线路...</div>
 
       <div id="error-display"></div>
-      <div id="slow-network-tip">
-        <div style="font-size: 11.5px; color: rgba(255,255,255,0.75); margin-bottom: 8px;">首次加载资源较多，正在全力下载中...</div>
-        <button class="reload-btn" onclick="location.reload()">重新连接</button>
-      </div>
+      <div id="slow-network-tip"></div>
     </div>
   </div>
 
   <script>
-    // 🛡️ 全局异常捕获器（直接在启动卡片上显示真实错误，杜绝静默卡死）
+    // ══════════════════════════════════════════════════════════════
+    // 🚀 CRM 移动网页版多线 CDN 竞速 + CacheStorage 秒开引擎 (V1.0.12)
+    // ══════════════════════════════════════════════════════════════
+    var CRM_WEB_TAG = 'web-v1.0.12';
+    var CRM_CACHE_NAME = 'crm-web-cache-v12';
+    var CDN_BASES = [
+      { name: '极速专线 A (Fastly)', url: 'https://fastly.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },
+      { name: '极速专线 B (Gcore)', url: 'https://gcore.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },
+      { name: '极速专线 C (Cloudflare)', url: 'https://testingcf.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },
+      { name: '极速专线 D (jsDelivr)', url: 'https://cdn.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },
+      { name: '官方源站直连', url: './' }
+    ];
+
+    var statusText = document.getElementById('status-text');
+    var progressFill = document.getElementById('progress-bar-fill');
+    var progressPercent = document.getElementById('progress-percent');
+    var routeBadge = document.getElementById('route-badge');
+    var currentProgress = 8;
+    var splashDismissed = false;
+
+    function setProgress(val, text, routeText) {
+      if (splashDismissed) return;
+      var clamped = Math.max(0, Math.min(100, Math.round(val)));
+      if (clamped >= currentProgress) {
+        currentProgress = clamped;
+        if (progressFill) progressFill.style.width = currentProgress + '%';
+        if (progressPercent) progressPercent.innerText = currentProgress + '%';
+      }
+      if (text && statusText) statusText.innerText = text;
+      if (routeText && routeBadge) routeBadge.innerText = routeText;
+    }
+
     window.showFatalError = function(msg) {
+      if (splashDismissed) return;
       var errBox = document.getElementById('error-display');
       if (errBox) {
         errBox.style.display = 'block';
@@ -229,28 +264,24 @@
       }
     };
 
-    window.onerror = function(msg, url, lineNo, columnNo, error) {
-      window.showFatalError('运行错误: ' + msg);
+    window.onerror = function(msg) {
+      window.showFatalError('运行提示: ' + msg);
     };
 
     window.addEventListener('unhandledrejection', function(event) {
       var reason = event.reason;
-      var msg = (reason && (reason.stack || reason.message)) ? (reason.message || reason) : reason;
-      window.showFatalError('加载异常: ' + msg);
+      var msg = (reason && (reason.stack || reason.message)) ? (reason.message || reason) : String(reason);
+      if (msg && msg.indexOf('AbortError') === -1) {
+        window.showFatalError('加载异常: ' + msg);
+      }
     });
 
-    // 🛡️ 自动彻底解除任何残留的 ServiceWorker 挂起死锁（CRM 全面直连核心引擎）
+    // 🛡️ 自动彻底解除任何残留的旧版 ServiceWorker 死锁，并清理旧版本 CacheStorage
     if ('serviceWorker' in navigator) {
       var hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.getRegistrations().then(function(regs) {
         if (!regs || regs.length === 0) return;
         Promise.all(regs.map(function(r) { return r.unregister(); })).then(function() {
-          if ('caches' in window) {
-            caches.keys().then(function(keys) {
-              return Promise.all(keys.map(function(k) { return caches.delete(k); }));
-            }).catch(function(){});
-          }
-          // 若当前桌面PWA正被旧版ServiceWorker控制，清洗完后自动刷新一次恢复新版
           if (hadController && !sessionStorage.getItem('crm_sw_purged')) {
             sessionStorage.setItem('crm_sw_purged', '1');
             window.location.reload();
@@ -259,82 +290,54 @@
       }).catch(function(){});
     }
 
-    var statusText = document.getElementById('status-text');
-    var progressFill = document.getElementById('progress-bar-fill');
-    var progressPercent = document.getElementById('progress-percent');
-    var currentProgress = 15;
-    var splashDismissed = false;
-
-    function setProgress(val, text) {
-      if (splashDismissed) return;
-      if (val > currentProgress) {
-        currentProgress = val;
-        if (progressFill) progressFill.style.width = currentProgress + '%';
-        if (progressPercent) progressPercent.innerText = currentProgress + '%';
-      }
-      if (text && statusText) {
-        statusText.innerText = text;
-      }
+    if (typeof window.caches !== 'undefined') {
+      caches.keys().then(function(keys) {
+        keys.forEach(function(k) {
+          if (k !== CRM_CACHE_NAME && k.indexOf('crm-web-cache-') === 0) {
+            caches.delete(k).catch(function(){});
+          }
+        });
+      }).catch(function(){});
     }
 
-    // 智能步进模拟（配合实际静态资源下载）
-    var stepTimer = setInterval(function() {
-      if (splashDismissed) {
-        clearInterval(stepTimer);
-        return;
-      }
-      if (currentProgress < 40) {
-        setProgress(currentProgress + 8, "正在载入轻量化渲染引擎...");
-      } else if (currentProgress < 75) {
-        setProgress(currentProgress + 6, "正在初始化专升本 AI 智囊系统...");
-      } else if (currentProgress < 92) {
-        setProgress(currentProgress + 3, "正在同步 80 条官方招对话术库...");
-      } else if (currentProgress < 98) {
-        setProgress(98, "即将进入招生管理系统...");
-      }
-    }, 450);
-
-    // 🛡️ 紧急自愈重置：一键彻底清洗可能死锁或损坏的 PWA 临时缓存
     function emergencyClearPwaCache() {
-      if (statusText) statusText.innerText = "正在清除损坏缓存并秒速重载...";
+      if (statusText) statusText.innerText = '正在清除缓存并切换极速线路重载...';
       try {
+        sessionStorage.removeItem('crm_sw_purged');
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then(function(regs) {
-            for (var i = 0; i < regs.length; i++) {
-              regs[i].unregister();
-            }
+            regs.forEach(function(r) { r.unregister(); });
           }).catch(function(){});
         }
-        if ('caches' in window) {
+        if (typeof window.caches !== 'undefined') {
           caches.keys().then(function(keys) {
             return Promise.all(keys.map(function(k) { return caches.delete(k); }));
           }).catch(function(){});
         }
       } catch(e) {}
       setTimeout(function() {
-        window.location.reload(true);
-      }, 350);
+        var cleanUrl = window.location.pathname + '?t=' + Date.now();
+        window.location.replace(cleanUrl);
+      }, 300);
     }
 
-    // 超过 4 秒若未收到首帧，显示快捷修复与重连选项（保持进度卡片可见，避免变成无任何提示的纯蓝屏）
+    // 超过 5.5 秒未进入系统，展示手动清缓存与切线按钮（绝不隐藏加载卡片让用户面对纯蓝屏）
     setTimeout(function() {
       if (!splashDismissed) {
         var slowTip = document.getElementById('slow-network-tip');
         if (slowTip) {
           slowTip.style.display = 'block';
-          slowTip.innerHTML = '<div style="font-size: 11.5px; color: rgba(255,255,255,0.9); margin-bottom: 8px;">若卡在加载页，点击下方清缓存修复进入</div>' +
-            '<button class="reload-btn" onclick="emergencyClearPwaCache()" style="background:#FFF;color:#1565C0;margin-right:8px;">⚡ 极速修复进入</button>' +
-            '<button class="reload-btn" onclick="location.reload()" style="background:rgba(255,255,255,0.25);color:#FFF;">重新连接</button>';
+          slowTip.innerHTML = '<div style="font-size: 11.5px; color: rgba(255,255,255,0.88); margin-bottom: 8px;">当前移动网络较慢，可尝试：</div>' +
+            '<button class="reload-btn" onclick="emergencyClearPwaCache()" style="background:#FFF;color:#1565C0;margin-right:8px;">⚡ 极速修复重载</button>' +
+            '<button class="reload-btn" onclick="location.reload()" style="background:rgba(255,255,255,0.24);color:#FFF;">重连</button>';
         }
       }
-    }, 4000);
+    }, 5500);
 
     function hideSplash() {
       if (splashDismissed) return;
       splashDismissed = true;
-      clearInterval(stepTimer);
-      setProgress(100, "加载完成，正在进入...");
-
+      setProgress(100, '加载完成，正在进入...');
       var splash = document.getElementById('loading-splash');
       if (splash) {
         setTimeout(function() {
@@ -342,17 +345,337 @@
           splash.style.pointerEvents = 'none';
           setTimeout(function() {
             if (splash.parentNode) splash.parentNode.removeChild(splash);
-          }, 350);
-        }, 120);
+          }, 300);
+        }, 80);
       }
     }
 
-    // 严格仅在 Flutter 完成首帧真实绘制后隐藏启动页，避免引擎容器刚挂载但未绘制时露出空白蓝屏
+    // 严格在 Flutter 完成首帧真实绘制后关闭启动页
     window.addEventListener('flutter-first-frame', hideSplash);
 
     // ══════════════════════════════════════════════════════════════
+    // 核心调度工具：支持超时中断、多线竞速、真实字节进度与 CacheStorage
+    // ══════════════════════════════════════════════════════════════
+    var origFetch = window.fetch.bind(window);
+    var activeCdn = CDN_BASES[0];
+
+    function fetchWithTimeout(url, timeoutMs) {
+      if (typeof AbortController === 'undefined') {
+        return origFetch(url, { mode: 'cors' });
+      }
+      var ctrl = new AbortController();
+      var timer = setTimeout(function() { ctrl.abort(); }, timeoutMs);
+      return origFetch(url, { mode: 'cors', signal: ctrl.signal }).finally(function() {
+        clearTimeout(timer);
+      });
+    }
+
+    // 兼容所有 iOS/Android 版本的“谁先成功选谁”竞速函数
+    function raceFastestBase(timeoutMs) {
+      return new Promise(function(resolve) {
+        var settled = false;
+        var failedCount = 0;
+        var timer = setTimeout(function() {
+          if (!settled) {
+            settled = true;
+            resolve(CDN_BASES[CDN_BASES.length - 1]); // 兜底回退同源
+          }
+        }, timeoutMs || 3000);
+
+        CDN_BASES.forEach(function(candidate) {
+          var probeUrl = candidate.url + 'version.json?v=' + Date.now();
+          fetchWithTimeout(probeUrl, 2800).then(function(res) {
+            if (res && res.ok) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timer);
+                resolve(candidate);
+              }
+            } else {
+              throw new Error('HTTP ' + (res ? res.status : 'err'));
+            }
+          }).catch(function() {
+            failedCount++;
+            if (failedCount >= CDN_BASES.length && !settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(CDN_BASES[CDN_BASES.length - 1]);
+            }
+          });
+        });
+      });
+    }
+
+    function openAppCache() {
+      if (typeof window.caches === 'undefined') return Promise.resolve(null);
+      return caches.open(CRM_CACHE_NAME).catch(function() { return null; });
+    }
+
+    // 规范化资源相对路径（供 CacheStorage 统一 key）
+    function getCacheKeyUrl(relPath) {
+      return new URL(relPath, document.baseURI).toString();
+    }
+
+    // 读取流并计算真实进度，失败自动回退下一条线路
+    function downloadAssetWithFallback(relPath, contentType, candidateList, onProgress, timeoutPerAttemptMs) {
+      var idx = 0;
+      function tryNext() {
+        if (idx >= candidateList.length) {
+          return Promise.reject(new Error('所有线路下载 ' + relPath + ' 均失败，请检查网络连接'));
+        }
+        var cdn = candidateList[idx++];
+        var url = cdn.url + relPath;
+        if (routeBadge) routeBadge.innerText = '当前通道: ' + cdn.name;
+
+        var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var stallTimer = setTimeout(function() {
+          if (ctrl) ctrl.abort();
+        }, timeoutPerAttemptMs || 15000);
+
+        return origFetch(url, ctrl ? { mode: 'cors', signal: ctrl.signal } : { mode: 'cors' }).then(function(res) {
+          clearTimeout(stallTimer);
+          if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '0'));
+
+          var total = parseInt(res.headers.get('content-length') || '0', 10);
+          if (!res.body || !res.body.getReader) {
+            return res.arrayBuffer().then(function(buf) {
+              if (onProgress) onProgress(buf.byteLength, total || buf.byteLength);
+              return { buffer: buf, contentType: contentType, cdn: cdn };
+            });
+          }
+
+          var reader = res.body.getReader();
+          var chunks = [];
+          var received = 0;
+          function pump() {
+            // 每段读取重新设定10秒防卡死超时，防止半途断流一直挂着
+            var chunkTimer = setTimeout(function() {
+              if (ctrl) ctrl.abort();
+            }, 10000);
+            return reader.read().then(function(result) {
+              clearTimeout(chunkTimer);
+              if (result.done) {
+                var merged = new Uint8Array(received);
+                var offset = 0;
+                for (var i = 0; i < chunks.length; i++) {
+                  merged.set(chunks[i], offset);
+                  offset += chunks[i].byteLength;
+                }
+                return { buffer: merged.buffer, contentType: contentType, cdn: cdn };
+              }
+              chunks.push(result.value);
+              received += result.value.byteLength;
+              if (onProgress) onProgress(received, total);
+              return pump();
+            });
+          }
+          return pump();
+        }).catch(function(err) {
+          clearTimeout(stallTimer);
+          if (statusText && idx < candidateList.length) {
+            statusText.innerText = '当前线路波动，正在自动切换备用通道...';
+          }
+          return tryNext();
+        });
+      }
+      return tryNext();
+    }
+
+    // 拦截 CanvasKit、Fonts 与 Assets 的 fetch：命中本地 CacheStorage 毫秒返回，未命中走高速 CDN 并持久化
+    function installSmartFetchInterceptor(cacheObj, orderedCdns) {
+      window.fetch = function(input, init) {
+        var rawUrl = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+        var matchPath = null;
+        var ckIdx = rawUrl.indexOf('canvaskit/');
+        var ftIdx = rawUrl.indexOf('fonts/');
+        var asIdx = rawUrl.indexOf('assets/');
+        if (ckIdx !== -1) {
+          matchPath = rawUrl.substring(ckIdx).split('?')[0];
+        } else if (asIdx !== -1) {
+          matchPath = rawUrl.substring(asIdx).split('?')[0];
+        } else if (ftIdx !== -1) {
+          matchPath = rawUrl.substring(ftIdx).split('?')[0];
+        }
+
+        if (!matchPath) {
+          return origFetch(input, init);
+        }
+
+        var cacheKey = getCacheKeyUrl(matchPath);
+        var mimeType = 'application/octet-stream';
+        if (matchPath.endsWith('.wasm')) mimeType = 'application/wasm';
+        else if (matchPath.endsWith('.js')) mimeType = 'application/javascript; charset=utf-8';
+        else if (matchPath.endsWith('.woff2')) mimeType = 'font/woff2';
+        else if (matchPath.endsWith('.json')) mimeType = 'application/json; charset=utf-8';
+        else if (matchPath.endsWith('.otf')) mimeType = 'font/otf';
+        else if (matchPath.endsWith('.ttf')) mimeType = 'font/ttf';
+        else if (matchPath.endsWith('.png')) mimeType = 'image/png';
+
+        var checkCache = cacheObj
+          ? cacheObj.match(cacheKey).catch(function() { return null; })
+          : Promise.resolve(null);
+
+        return checkCache.then(function(cachedRes) {
+          if (cachedRes) {
+            return cachedRes;
+          }
+          return downloadAssetWithFallback(matchPath, mimeType, orderedCdns, null, 14000).then(function(resObj) {
+            var response = new Response(resObj.buffer, {
+              status: 200,
+              headers: { 'Content-Type': mimeType }
+            });
+            if (cacheObj) {
+              cacheObj.put(cacheKey, response.clone()).catch(function(){});
+            }
+            return response;
+          });
+        });
+      };
+    }
+
+    function waitForBootstrap() {
+      if (typeof window.__crmBootFlutter === 'function') {
+        return Promise.resolve();
+      }
+      return new Promise(function(resolve) {
+        window.__onCrmBootstrapReady = function() { resolve(); };
+      });
+    }
+
+    function detectRequiredWasmPath() {
+      var isChromium = (typeof Intl !== 'undefined' && typeof Intl.v8BreakIterator !== 'undefined' && typeof Intl.Segmenter !== 'undefined')
+        && (typeof ImageDecoder !== 'undefined')
+        && (navigator.vendor === 'Google Inc.' || navigator.userAgent.indexOf('Edg/') !== -1);
+      return isChromium ? 'canvaskit/chromium/canvaskit.wasm' : 'canvaskit/canvaskit.wasm';
+    }
+
+    function formatMb(bytes) {
+      return (bytes / (1024 * 1024)).toFixed(1) + 'MB';
+    }
+
+    // 主启动流程
+    (function startSmartBoot() {
+      var wasmRelPath = detectRequiredWasmPath();
+      var mainKey = getCacheKeyUrl('main.dart.js');
+      var wasmKey = getCacheKeyUrl(wasmRelPath);
+
+      Promise.all([openAppCache(), waitForBootstrap()]).then(function(results) {
+        var cacheObj = results[0];
+        if (!cacheObj) {
+          return bootWithoutCache(null, wasmRelPath);
+        }
+        return Promise.all([
+          cacheObj.match(mainKey).catch(function() { return null; }),
+          cacheObj.match(wasmKey).catch(function() { return null; })
+        ]).then(function(cachedPair) {
+          var cachedMain = cachedPair[0];
+          var cachedWasm = cachedPair[1];
+
+          if (cachedMain && cachedWasm) {
+            setProgress(86, '命中本地极速缓存，秒速启动中...', '本地闪存极速模式 (0流量)');
+            installSmartFetchInterceptor(cacheObj, CDN_BASES);
+            return cachedMain.blob().then(function(blob) {
+              var blobUrl = URL.createObjectURL(new Blob([blob], { type: 'application/javascript; charset=utf-8' }));
+              // 若本地已命中，选一条快速 CDN 以供 canvaskit.js / 新增字体按需加载（1.8秒超时快速返回）
+              return raceFastestBase(1800).then(function(cdn) {
+                activeCdn = cdn;
+                setProgress(94, '正在初始化界面渲染...');
+                return window.__crmBootFlutter({
+                  mainJsBlobUrl: blobUrl,
+                  canvasKitBaseUrl: cdn.url + 'canvaskit/',
+                  fontFallbackBaseUrl: cdn.url + 'fonts/'
+                });
+              });
+            });
+          }
+
+          return bootWithoutCache(cacheObj, wasmRelPath);
+        });
+      }).catch(function(err) {
+        window.showFatalError('启动遇到异常: ' + (err && err.message ? err.message : String(err)));
+      });
+    })();
+
+    function bootWithoutCache(cacheObj, wasmRelPath) {
+      setProgress(12, '正在测试高速线路响应...', '4线高防CDN自动竞速中...');
+      return raceFastestBase(3200).then(function(fastest) {
+        activeCdn = fastest;
+        // 把最快线路排到首位，其余作为容错备用队列
+        var ordered = [fastest].concat(CDN_BASES.filter(function(c) { return c.url !== fastest.url; }));
+        installSmartFetchInterceptor(cacheObj, ordered);
+
+        var mainDone = 0, mainTotal = 3900000;
+        var wasmDone = 0, wasmTotal = wasmRelPath.indexOf('chromium/') !== -1 ? 5800000 : 7100000;
+        function refreshCombinedProgress() {
+          var ratio = Math.min(1, (mainDone + wasmDone) / Math.max(1, mainTotal + wasmTotal));
+          var pct = 15 + Math.round(ratio * 75); // 15% ~ 90%
+          var mbDone = formatMb(mainDone + wasmDone);
+          var mbAll = formatMb(mainTotal + wasmTotal);
+          setProgress(pct, '正在极速载入程序 (' + mbDone + ' / ' + mbAll + ')', '已连接: ' + fastest.name);
+        }
+
+        // 并发下载核心 JS 与 WASM（并实时刷新真实进度、存入本地 CacheStorage 供以后秒开）
+        var mainPromise = downloadAssetWithFallback(
+          'main.dart.js',
+          'application/javascript; charset=utf-8',
+          ordered,
+          function(r, t) {
+            mainDone = r;
+            if (r > mainTotal) mainTotal = r;
+            refreshCombinedProgress();
+          },
+          15000
+        ).then(function(resObj) {
+          mainDone = resObj.buffer.byteLength;
+          mainTotal = Math.max(mainTotal, mainDone);
+          refreshCombinedProgress();
+          var blob = new Blob([resObj.buffer], { type: 'application/javascript; charset=utf-8' });
+          if (cacheObj) {
+            cacheObj.put(getCacheKeyUrl('main.dart.js'), new Response(blob, {
+              status: 200,
+              headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+            })).catch(function(){});
+          }
+          return URL.createObjectURL(blob);
+        });
+
+        var wasmPromise = downloadAssetWithFallback(
+          wasmRelPath,
+          'application/wasm',
+          ordered,
+          function(r, t) {
+            wasmDone = r;
+            if (r > wasmTotal) wasmTotal = r;
+            refreshCombinedProgress();
+          },
+          18000
+        ).then(function(resObj) {
+          wasmDone = resObj.buffer.byteLength;
+          wasmTotal = Math.max(wasmTotal, wasmDone);
+          refreshCombinedProgress();
+          if (cacheObj) {
+            cacheObj.put(getCacheKeyUrl(wasmRelPath), new Response(resObj.buffer, {
+              status: 200,
+              headers: { 'Content-Type': 'application/wasm' }
+            })).catch(function(){});
+          }
+          return true;
+        });
+
+        return Promise.all([mainPromise, wasmPromise]).then(function(res) {
+          var mainBlobUrl = res[0];
+          setProgress(93, '资源下载完成，正在渲染系统界面...');
+          return window.__crmBootFlutter({
+            mainJsBlobUrl: mainBlobUrl,
+            canvasKitBaseUrl: activeCdn.url + 'canvaskit/',
+            fontFallbackBaseUrl: activeCdn.url + 'fonts/'
+          });
+        });
+      });
+    }
+
+    // ══════════════════════════════════════════════════════════════
     // 🛡️ iOS Safari / Android PWA 边缘滑动手势与历史栈多重安全盾
-    // 彻底杜绝手势滑动返回触发浏览器系统级页面卸载（Unload / Reload）
     // ══════════════════════════════════════════════════════════════
     var _edgeStartX = 0;
     var _edgeStartY = 0;
@@ -362,7 +685,6 @@
       if (e.touches && e.touches.length === 1) {
         var x = e.touches[0].clientX;
         var screenW = window.innerWidth || document.documentElement.clientWidth || 375;
-        // 检测左右边缘 50px 危险手势触发区（覆盖全面屏防误触区）
         if (x <= 50 || x >= screenW - 50) {
           _isEdgeTouch = true;
           _edgeStartX = x;
@@ -379,10 +701,7 @@
         var currentY = e.touches[0].clientY;
         var diffX = Math.abs(currentX - _edgeStartX);
         var diffY = Math.abs(currentY - _edgeStartY);
-
-        // 如果用户手指呈现横向滑动趋势（试图触发浏览器边缘翻页/后退）
         if (diffX > 6 && diffX > diffY) {
-          // 拦截系统级跨页面后退/前进手势，防止 PWA 页面被浏览器刷新清空
           if (e.cancelable) {
             e.preventDefault();
           }
@@ -390,16 +709,13 @@
       }
     }, { passive: false });
 
-    // 历史栈平稳哨兵：在 PWA 根部设立一个缓冲锚点，防止退到空白页或触发容器关闭
     try {
       if (window.history && window.history.pushState) {
         window.history.pushState({ pwaRoot: true }, '', window.location.href);
       }
     } catch(e) {}
 
-    // ══════════════════════════════════════════════════════════════
-    // 🛡️ iOS Safari PWA 虚拟视口与触控热区对齐校准器（彻底消除点击需要往上偏移的问题）
-    // ══════════════════════════════════════════════════════════════
+    // 虚拟视口与触控热区对齐校准器
     var _resetViewportTimer = null;
     function _resetViewportOffset() {
       if (_resetViewportTimer) return;
@@ -413,17 +729,14 @@
       }, 60);
     }
 
-    // 1. 当输入框失焦软键盘收起后，强制校正 HitTest 坐标系与视觉层严格重合
     window.addEventListener('focusout', function() {
       setTimeout(_resetViewportOffset, 80);
     });
 
-    // 2. 监听 visualViewport 变动，自动归位
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', _resetViewportOffset);
       window.visualViewport.addEventListener('scroll', _resetViewportOffset);
     }
-
   </script>
 
   <script src="flutter_bootstrap.js" async></script>
