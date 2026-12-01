@@ -1,9 +1,9 @@
 {
-  "versionCode": 13,
-  "versionName": "1.0.12",
-  "title": "发现新版本 V1.0.12",
-  "changelog": "1. 全新升级手机 WAP / Safari PWA 极速引擎：接入 4 线全球高防 CDN 自动竞速与断流自动切换\n2. 新增浏览器本地永久 CacheStorage 闪存持久化（二次打开及添加到桌面 <0.5 秒瞬间进入）\n3. 启动屏升级为真实字节级下载进度显示，彻底杜绝假进度条停滞与无响应蓝屏\n4. 全系统 86 项自动化回归测试全绿通过",
+  "versionCode": 14,
+  "versionName": "1.0.13",
+  "title": "发现新版本 V1.0.13",
+  "changelog": "1. 彻底修复 PWA 与多端修改密码不生效/被默认密码反洗覆盖的问题\n2. 禁止新设备/清缓存打开时将默认初始密码 admin123 上传覆盖云端真实密码\n3. 新增账号密码更新时间保护时间戳，云端接口与前端同步双向校验防覆盖\n4. 修改密码弹窗直接等待云端落盘结果并如实提示同步状态，全系统测试全绿通过",
   "downloadUrl": "https://milics.github.io/crm-app/download.html",
   "forceUpdate": false,
-  "publishTime": "2026-12-01"
+  "publishTime": "2026-12-02"
 }
