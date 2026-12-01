@@ -38,10 +38,12 @@ _flutter.buildConfig = {"engineRevision":"78fc3012e45889657f72359b005af7beac47ba
 
 
 // 🛡️ 极速直载启动器：
-// 彻底跳过不稳定的 ServiceWorker 拦截，直载核心渲染引擎与业务脚本，彻底根治 iOS Safari 与 PWA 挂起问题
+// 1. 彻底跳过不稳定的 ServiceWorker 拦截，直载核心渲染引擎与业务脚本，根治 iOS Safari 与 PWA 挂起问题
+// 2. 将 canvasKitBaseUrl 与 fontFallbackBaseUrl 全部收敛至同源目录，彻底切断对境外 gstatic.com 的依赖
 _flutter.loader.load({
   config: {
     canvasKitBaseUrl: "canvaskit/",
+    fontFallbackBaseUrl: "fonts/",
   }
 }).catch(function(err) {
   console.error("Flutter loader error:", err);
