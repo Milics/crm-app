@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../models/clue.dart';
+import '../widgets/chinese_time_wheel_picker.dart';
 
 /// 新增/编辑回访独立页（按原型图：沟通方式/回访结果单选/顾虑标签/天数选择）
 class AddVisitPage extends StatefulWidget {
@@ -248,9 +249,13 @@ class _AddVisitPageState extends State<AddVisitPage> {
   }
 
   Future<void> _pickCustomTime() async {
-    final picked = await showTimePicker(
+    final dateStr =
+        '${_nextVisitDate.year}-${_nextVisitDate.month.toString().padLeft(2, '0')}-${_nextVisitDate.day.toString().padLeft(2, '0')}';
+    final picked = await showChineseTimeWheelPicker(
       context: context,
       initialTime: _nextVisitTime,
+      title: '选择下次回访时间',
+      previewDateLabel: '下次回访：$dateStr',
     );
     if (picked != null) {
       setState(() {

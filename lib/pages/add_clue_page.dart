@@ -8,6 +8,7 @@ import '../models/clue.dart';
 import '../services/ocr_service.dart';
 import '../utils/clue_text_parser.dart';
 import '../utils/platform_init.dart';
+import '../widgets/chinese_time_wheel_picker.dart';
 
 /// 新建线索独立页面（手动录入 / 截图导入 Tab）
 class AddCluePage extends StatefulWidget {
@@ -598,7 +599,7 @@ class _ManualFormState extends State<_ManualForm> {
                           size: 18, color: Color(0xFF1976D2)),
                       const SizedBox(width: 6),
                       Text(
-                        '回访具体时间：${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.format(context)}',
+                        '回访具体时间：${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.hour.toString().padLeft(2, '0')}:${_nextVisitTime.minute.toString().padLeft(2, '0')}',
                         style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
@@ -607,9 +608,12 @@ class _ManualFormState extends State<_ManualForm> {
                       const Spacer(),
                       TextButton.icon(
                         onPressed: () async {
-                          final picked = await showTimePicker(
+                          final picked = await showChineseTimeWheelPicker(
                             context: context,
                             initialTime: _nextVisitTime,
+                            title: '选择回访时间',
+                            previewDateLabel:
+                                '${_nextVisitDate.month}月${_nextVisitDate.day}日',
                           );
                           if (picked != null) {
                             setState(() => _nextVisitTime = picked);
@@ -1746,7 +1750,7 @@ class _OcrFormState extends State<_OcrForm> {
                         const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF1976D2)),
                         const SizedBox(width: 6),
                         Text(
-                          '回访时间：${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.format(context)}',
+                          '回访时间：${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.hour.toString().padLeft(2, '0')}:${_nextVisitTime.minute.toString().padLeft(2, '0')}',
                           style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -1755,9 +1759,12 @@ class _OcrFormState extends State<_OcrForm> {
                         const Spacer(),
                         TextButton.icon(
                           onPressed: () async {
-                            final picked = await showTimePicker(
+                            final picked = await showChineseTimeWheelPicker(
                               context: context,
                               initialTime: _nextVisitTime,
+                              title: '选择回访时间',
+                              previewDateLabel:
+                                  '${_nextVisitDate.month}月${_nextVisitDate.day}日',
                             );
                             if (picked != null) setState(() => _nextVisitTime = picked);
                           },

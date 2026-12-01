@@ -4,6 +4,7 @@ import '../providers/app_provider.dart';
 import '../models/clue.dart';
 import '../pages/add_clue_page.dart';
 import 'batch_import_dialog.dart';
+import 'chinese_time_wheel_picker.dart';
 
 /// 新建线索弹窗
 class AddClueDialog extends StatefulWidget {
@@ -336,7 +337,7 @@ class _AddClueDialogState extends State<AddClueDialog> {
                             size: 14, color: Colors.blue[700]),
                         const SizedBox(width: 4),
                         Text(
-                          '${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.format(context)}',
+                          '${_nextVisitDate.month}月${_nextVisitDate.day}日 ${_nextVisitTime.hour.toString().padLeft(2, '0')}:${_nextVisitTime.minute.toString().padLeft(2, '0')}',
                           style: TextStyle(
                               fontSize: 12,
                               color: Colors.blue[700],
@@ -345,9 +346,12 @@ class _AddClueDialogState extends State<AddClueDialog> {
                         const Spacer(),
                         GestureDetector(
                           onTap: () async {
-                            final picked = await showTimePicker(
+                            final picked = await showChineseTimeWheelPicker(
                               context: context,
                               initialTime: _nextVisitTime,
+                              title: '选择回访时间',
+                              previewDateLabel:
+                                  '${_nextVisitDate.month}月${_nextVisitDate.day}日',
                             );
                             if (picked != null) {
                               setState(() => _nextVisitTime = picked);

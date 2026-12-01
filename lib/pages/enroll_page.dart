@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../models/clue.dart';
+import '../widgets/chinese_time_wheel_picker.dart';
 
 /// 转为报名独立页（原型图：班型选择 + 预交金额 + 报名时间 + 备注 + 确认按钮）
 class EnrollPage extends StatefulWidget {
@@ -100,12 +101,12 @@ class _EnrollPageState extends State<EnrollPage> {
     );
     if (pickedDate == null || !mounted) return;
 
-    final pickedTime = await showTimePicker(
+    final pickedTime = await showChineseTimeWheelPicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_enrollTime),
-      helpText: '选择报名具体时间',
-      cancelText: '取消',
-      confirmText: '确定',
+      title: '选择报名具体时间',
+      previewDateLabel:
+          '报名时间：${pickedDate.year}-${pickedDate.month.toString().padLeft(2, '0')}-${pickedDate.day.toString().padLeft(2, '0')}',
     );
     if (!mounted) return;
 
