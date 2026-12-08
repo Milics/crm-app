@@ -406,13 +406,64 @@ class VisitLog {
       );
 }
 
-/// 聊天截图记录
+/// 聊天气泡发送方角色
+enum ChatBubbleSender {
+  student('student', '学员'),
+  advisor('advisor', '顾问'),
+  time('time', '时间');
+
+  final String code;
+  final String label;
+  const ChatBubbleSender(this.code, this.label);
+
+  static ChatBubbleSender fromCode(String? code) {
+    return ChatBubbleSender.values.firstWhere(
+      (e) => e.code == code,
+      orElse: () => ChatBubbleSender.student,
+    );
+  }
+}
+
+/// 结构化单条聊天气泡/时间戳节点（仅数百字节，可毫秒级同步渲染）
+class ChatBubbleItem {
+  final ChatBubbleSender sender;
+  final String text;
+
+  const ChatBubbleItem({
+    required this.sender,
+    required this.text,
+  });
+
+  ChatBubbleItem copyWith({
+    ChatBubbleSender? sender,
+    String? text,
+  }) {
+    return ChatBubbleItem(
+      sender: sender ?? this.sender,
+      text: text ?? this.text,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'sender': sender.code,
+        'text': text,
+      };
+
+  factory ChatBubbleItem.fromJson(Map<String, dynamic> json) => ChatBubbleItem(
+        sender: ChatBubbleSender.fromCode(json['sender']?.toString()),
+        text: json['text']?.toString() ?? '',
+      );
+}
+
+/// 聊天截图与对话记录
 class ChatRecord {
   final String id;
   final String clueId;
   final String imagePath;
-  final String? imageData; // Base64 格式的图片数据（跨设备全端同步显示）
+  final String? imageData; // Base64 格式的图片数据（可选保留高压缩原图）
   String ocrText;
+  final List<ChatBubbleItem> messages; // 结构化对话气泡（含居中时间戳与左右发言人）
+  final bool imageStripped; // 用户主动提取为极速对话后释放原图的标记（防止云端合并复活大图）
   final DateTime createTime;
 
   ChatRecord({
@@ -421,23 +472,30 @@ class ChatRecord {
     required this.imagePath,
     this.imageData,
     this.ocrText = '',
+    List<ChatBubbleItem>? messages,
+    this.imageStripped = false,
     required this.createTime,
-  });
+  }) : messages = messages ?? const [];
 
   ChatRecord copyWith({
     String? id,
     String? clueId,
     String? imagePath,
     String? imageData,
+    bool clearImageData = false,
     String? ocrText,
+    List<ChatBubbleItem>? messages,
+    bool? imageStripped,
     DateTime? createTime,
   }) {
     return ChatRecord(
       id: id ?? this.id,
       clueId: clueId ?? this.clueId,
       imagePath: imagePath ?? this.imagePath,
-      imageData: imageData ?? this.imageData,
+      imageData: clearImageData ? null : (imageData ?? this.imageData),
       ocrText: ocrText ?? this.ocrText,
+      messages: messages ?? List.from(this.messages),
+      imageStripped: imageStripped ?? this.imageStripped,
       createTime: createTime ?? this.createTime,
     );
   }
@@ -445,35 +503,68 @@ class ChatRecord {
   Map<String, dynamic> toJson({bool includeImageData = true}) => {
         'id': id,
         'clueId': clueId,
-        'imagePath': imagePath.isNotEmpty
-            ? imagePath
-            : ((imageData != null && imageData!.trim().isNotEmpty)
-                ? 'cloud_chat_$id.png'
-                : ''),
-        'imageData': includeImageData ? imageData : null,
+        'imagePath': imageStripped
+            ? ''
+            : (imagePath.isNotEmpty
+                ? imagePath
+                : ((imageData != null && imageData!.trim().isNotEmpty)
+                    ? 'cloud_chat_$id.jpg'
+                    : '')),
+        'imageData': (includeImageData && !imageStripped) ? imageData : null,
         'ocrText': ocrText,
+        if (messages.isNotEmpty)
+          'messages': messages.map((m) => m.toJson()).toList(),
+        if (imageStripped) 'imageStripped': true,
         'createTime': createTime.toIso8601String(),
       };
 
-  factory ChatRecord.fromJson(Map<String, dynamic> json) => ChatRecord(
-        id: json['id'],
-        clueId: json['clueId'],
-        imagePath: json['imagePath'] ?? '',
-        imageData: json['imageData'],
-        ocrText: json['ocrText'] ?? '',
-        createTime: _safeParseDatetime(json['createTime']) ?? DateTime.now(),
-      );
+  factory ChatRecord.fromJson(Map<String, dynamic> json) {
+    final rawMsgs = json['messages'] as List<dynamic>?;
+    final parsedMsgs = rawMsgs != null
+        ? rawMsgs
+            .whereType<Map>()
+            .map((e) => ChatBubbleItem.fromJson(Map<String, dynamic>.from(e)))
+            .where((m) => m.text.trim().isNotEmpty)
+            .toList()
+        : <ChatBubbleItem>[];
+    final stripped = json['imageStripped'] == true;
+    return ChatRecord(
+      id: json['id'],
+      clueId: json['clueId'],
+      imagePath: stripped ? '' : (json['imagePath'] ?? ''),
+      imageData: stripped ? null : json['imageData'],
+      ocrText: json['ocrText'] ?? '',
+      messages: parsedMsgs,
+      imageStripped: stripped,
+      createTime: _safeParseDatetime(json['createTime']) ?? DateTime.now(),
+    );
+  }
 
-  /// 判断该聊天记录是否具备真实有效的信息（包含图片 Base64、本地图片路径或 OCR 沟通文本中的至少一项）
+  /// 是否包含结构化气泡对话
+  bool get hasMessages => messages.isNotEmpty;
+
+  /// 提取可读纯文本摘要（供 AI 诊断和检索使用）
+  String toReadableSummary() {
+    if (messages.isNotEmpty) {
+      return messages
+          .map((m) {
+            if (m.sender == ChatBubbleSender.time) return '[${m.text}]';
+            return '${m.sender.label}: ${m.text}';
+          })
+          .join('\n');
+    }
+    return ocrText;
+  }
+
+  /// 判断该聊天记录是否具备真实有效的信息（包含图片 Base64、本地图片路径、结构化气泡或 OCR 文本中的至少一项）
   bool get isValid =>
-      (imageData != null && imageData!.trim().isNotEmpty) ||
-      imagePath.trim().isNotEmpty ||
-      ocrText.trim().isNotEmpty;
+      hasImage || ocrText.trim().isNotEmpty || messages.isNotEmpty;
 
   /// 是否包含实际图片数据
   bool get hasImage =>
-      (imageData != null && imageData!.trim().isNotEmpty) ||
-      imagePath.trim().isNotEmpty;
+      !imageStripped &&
+      ((imageData != null && imageData!.trim().isNotEmpty) ||
+          imagePath.trim().isNotEmpty);
 }
 
 

@@ -232,8 +232,9 @@ class AiService {
     if (clue.chatRecords.isNotEmpty) {
       buffer.writeln('\n【微信聊天截图提炼核心卡点 (共 ${clue.chatRecords.length} 条)】');
       for (final rec in clue.chatRecords) {
-        if (rec.ocrText.isNotEmpty) {
-          buffer.writeln('• 对话要点: ${rec.ocrText}');
+        final summary = rec.toReadableSummary().trim();
+        if (summary.isNotEmpty) {
+          buffer.writeln('• 对话内容:\n$summary');
         }
       }
     }

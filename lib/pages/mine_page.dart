@@ -135,6 +135,25 @@ class MinePage extends StatelessWidget {
                     _showExportCsvDialog(context, provider);
                   },
                 ),
+                Builder(
+                  builder: (context) {
+                    final legacyCount =
+                        provider.legacyImageChatRecords.length;
+                    return _MenuItem(
+                      icon: Icons.bolt_rounded,
+                      title: '历史截图一键转极速对话',
+                      subtitle: legacyCount > 0
+                          ? '发现 $legacyCount 张老截图，可批量识别时间与对话气泡彻底提速'
+                          : '所有历史聊天记录均已完成极速轻量化',
+                      iconColor: const Color(0xFF00897B),
+                      trailingBadge:
+                          legacyCount > 0 ? '$legacyCount 张待转换' : '已全部优化',
+                      badgeColor: legacyCount > 0 ? Colors.orange : Colors.green,
+                      onTap: () => _showBatchConvertLegacyChatsDialog(
+                          context, provider),
+                    );
+                  },
+                ),
 
                 const SizedBox(height: 16),
 
@@ -514,6 +533,148 @@ class MinePage extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showBatchConvertLegacyChatsDialog(
+      BuildContext context, AppProvider provider) {
+    final targets = provider.legacyImageChatRecords;
+    bool stripOriginal = true;
+    bool isRunning = false;
+    int doneCount = 0;
+    int totalCount = targets.length;
+    String currentName = '';
+    String? resultSummary;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.bolt_rounded, color: Color(0xFF00897B)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text('历史截图批量转极速对话',
+                    style: TextStyle(fontSize: 16.5)),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (targets.isEmpty)
+                  const Text(
+                    '当前没有尚未转换的历史老截图。\n新上传的聊天截图已默认自动提取为 <1KB 极速对话气泡！',
+                    style: TextStyle(fontSize: 13.5, height: 1.45),
+                  )
+                else ...[
+                  Text(
+                    '检测到当前共有 ${targets.length} 张尚未转化的历史聊天截图。批量识别后将保留聊天时间线与左右气泡，详情页可 0.01 秒秒开！',
+                    style: const TextStyle(fontSize: 13, height: 1.45),
+                  ),
+                  const SizedBox(height: 10),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: stripOriginal,
+                    enabled: !isRunning && resultSummary == null,
+                    onChanged: (v) =>
+                        setDialogState(() => stripOriginal = v ?? true),
+                    title: const Text(
+                      '转换成功后释放原图（强烈推荐）',
+                      style: TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      '彻底去除臃肿大图，节省云端与手机存储；若未识别出文字会自动保留原图',
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey),
+                    ),
+                  ),
+                  if (isRunning) ...[
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(
+                      value: totalCount > 0 ? doneCount / totalCount : null,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '正在处理 $doneCount / $totalCount：$currentName',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.blue),
+                    ),
+                  ],
+                  if (resultSummary != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        resultSummary!,
+                        style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF2E7D32),
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isRunning ? null : () => Navigator.pop(ctx),
+              child: Text(resultSummary != null || targets.isEmpty
+                  ? '关闭'
+                  : '取消'),
+            ),
+            if (targets.isNotEmpty && resultSummary == null)
+              ElevatedButton.icon(
+                onPressed: isRunning
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          isRunning = true;
+                          doneCount = 0;
+                          currentName = '准备中...';
+                        });
+                        final res = await provider.batchConvertLegacyChatImages(
+                          stripOriginalImage: stripOriginal,
+                          onProgress: (done, total, nick) {
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                doneCount = done;
+                                totalCount = total;
+                                currentName = nick;
+                              });
+                            }
+                          },
+                        );
+                        if (ctx.mounted) {
+                          setDialogState(() {
+                            isRunning = false;
+                            resultSummary =
+                                '✅ 处理完成：成功转换 ${res.converted} 张'
+                                '${res.failed > 0 ? "，${res.failed} 张识别失败或无原图（已安全保留原状）" : ""}';
+                          });
+                        }
+                      },
+                icon: const Icon(Icons.bolt_rounded, size: 16),
+                label: const Text('开始一键提取'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF00897B),
+                  foregroundColor: Colors.white,
+                ),
+              ),
           ],
         ),
       ),

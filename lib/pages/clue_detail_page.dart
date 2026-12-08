@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -12,7 +14,9 @@ import 'enroll_page.dart';
 import 'edit_clue_page.dart';
 import 'materials_page.dart';
 import '../services/launcher_service.dart';
+import '../services/ocr_service.dart';
 import '../services/smart_script_engine.dart';
+import '../widgets/wechat_chat_bubbles_view.dart';
 
 /// 线索详情页（包含信息区、推荐话术、4按钮操作区及时间轴）
 class ClueDetailPage extends StatelessWidget {
@@ -31,9 +35,13 @@ class ClueDetailPage extends StatelessWidget {
           );
         }
 
-        // 🛡️ 智能按需加载：若学员有有效记录但未在本地缓存原图，首帧后自动静默拉取该学员高清原图
-        final needsImageFetch = clue.chatRecords
-            .any((cr) => cr.isValid && (cr.imageData == null || cr.imageData!.isEmpty));
+        // 🛡️ 智能按需加载：优先读本地永久缓存，仅对尚未缓存且未尝试拉取的原图触发一次静默加载
+        final needsImageFetch = !provider.hasAttemptedDetailFetch(clueId) &&
+            clue.chatRecords.any((cr) =>
+                !cr.imageStripped &&
+                !cr.imagePath.trim().startsWith('assets/') &&
+                cr.imagePath.trim().isNotEmpty &&
+                (cr.imageData == null || cr.imageData!.isEmpty));
         if (needsImageFetch) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             provider.ensureClueDetailsLoaded(clueId);
@@ -1645,7 +1653,9 @@ class _ChatRecordsSection extends StatelessWidget {
     }
   }
 
-  Widget _buildChatImageWidget(ChatRecord record, {BoxFit fit = BoxFit.cover}) {
+  Widget _buildChatImageWidget(
+      BuildContext context, ChatRecord record,
+      {BoxFit fit = BoxFit.cover}) {
     if (record.imageData != null && record.imageData!.trim().isNotEmpty) {
       final imgBytes = _safeBase64Decode(record.imageData!);
       if (imgBytes != null && imgBytes.isNotEmpty) {
@@ -1653,14 +1663,15 @@ class _ChatRecordsSection extends StatelessWidget {
           imgBytes,
           fit: fit,
           errorBuilder: (context, error, stackTrace) =>
-              _buildFallbackAssetOrBroken(record, fit),
+              _buildFallbackAssetOrBroken(context, record, fit),
         );
       }
     }
-    return _buildFallbackAssetOrBroken(record, fit);
+    return _buildFallbackAssetOrBroken(context, record, fit);
   }
 
-  Widget _buildFallbackAssetOrBroken(ChatRecord record, BoxFit fit) {
+  Widget _buildFallbackAssetOrBroken(
+      BuildContext context, ChatRecord record, BoxFit fit) {
     if (record.imagePath.trim().startsWith('assets/')) {
       return Image.asset(
         record.imagePath.trim(),
@@ -1670,212 +1681,669 @@ class _ChatRecordsSection extends StatelessWidget {
         ),
       );
     }
-    // 🛡️ 云端多图按需拉取中或脱水状态：展示柔和加载占位，平滑过渡，杜绝裂图
+    final provider = context.watch<AppProvider>();
+    final isLoading = provider.isClueImageLoading(clue.id) ||
+        !provider.hasAttemptedDetailFetch(clue.id);
+
+    if (isLoading) {
+      return Container(
+        color: const Color(0xFFF1F5F9),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.blue[400],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '加载中...',
+              style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       color: const Color(0xFFF1F5F9),
       alignment: Alignment.center,
+      padding: const EdgeInsets.all(6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Colors.blue[400],
-            ),
-          ),
-          const SizedBox(height: 6),
+          Icon(Icons.cloud_off_outlined, size: 20, color: Colors.grey[400]),
+          const SizedBox(height: 4),
           Text(
-            '加载中...',
-            style: TextStyle(fontSize: 10, color: Colors.grey[600]),
+            '暂无云端原图\n点击可重试',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 9.5, color: Colors.grey[600]),
           ),
         ],
       ),
     );
   }
 
-  void _showFullImage(BuildContext context, ChatRecord record) {
-    final hasImg = record.hasImage;
+  Future<void> _exportBubblesAsImage(
+    BuildContext context,
+    GlobalKey boundaryKey,
+    List<ChatBubbleItem> messages,
+  ) async {
+    try {
+      final boundary = boundaryKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (byteData == null || !context.mounted) return;
+      final pngBytes = byteData.buffer.asUint8List();
 
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-                child: Row(
+      await showDialog(
+        context: context,
+        builder: (imgCtx) => Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Icon(
-                      hasImg ? Icons.image_outlined : Icons.description_outlined,
-                      color: const Color(0xFF00897B),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        hasImg
-                            ? '沟通截图 (${DateFormat('yyyy.MM.dd HH:mm').format(record.createTime)})'
-                            : '沟通备忘便签 (${DateFormat('yyyy.MM.dd HH:mm').format(record.createTime)})',
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.bold),
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    const Icon(Icons.image_outlined,
+                        color: Color(0xFF00897B), size: 18),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('已生成高清微信对话长图',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 14)),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.delete_outline,
-                          size: 20, color: Colors.redAccent),
-                      tooltip: '删除此记录',
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        await _confirmDelete(context, record);
-                      },
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => Navigator.pop(imgCtx),
                     ),
                   ],
                 ),
-              ),
-              if (hasImg)
+                const SizedBox(height: 8),
                 Flexible(
                   child: Container(
                     constraints: const BoxConstraints(maxHeight: 420),
-                    color: Colors.black12,
-                    child: InteractiveViewer(
-                      child: _buildChatImageWidget(record, fit: BoxFit.contain),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.grey[200]!),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SingleChildScrollView(
+                        child: Image.memory(pngBytes, fit: BoxFit.contain),
+                      ),
                     ),
                   ),
                 ),
-              if (record.ocrText.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F8E9),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFDCEDC8)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 10),
+                Text(
+                  '共 ${messages.length} 条气泡（约 ${(pngBytes.length / 1024).toStringAsFixed(0)} KB），可截图转发同事',
+                  style: const TextStyle(fontSize: 11.5, color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('生成图片失败: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _showFullImage(BuildContext context, ChatRecord initialRecord) {
+    final provider = context.read<AppProvider>();
+    final studentLabel = clue.wxNick.isNotEmpty ? clue.wxNick : '学员';
+    final boundaryKey = GlobalKey();
+
+    bool showBubblesTab = initialRecord.hasMessages;
+    bool isEditingBubbles = false;
+    bool isExtracting = false;
+    List<ChatBubbleItem>? extractedDraft;
+    String? extractError;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          // 实时从 Provider 获取最新 record（这样提取或重拉后弹窗立即刷新）
+          final latestClue = provider.getClueById(clue.id) ?? clue;
+          final record = latestClue.chatRecords
+                  .where((r) => r.id == initialRecord.id)
+                  .firstOrNull ??
+              initialRecord;
+          final hasImg = record.hasImage;
+          final hasMsgs = record.hasMessages;
+          final activeMessages = extractedDraft ?? record.messages;
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 460),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 顶部标题栏
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            const Text('提炼要点 / 沟通备注：',
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF33691E))),
-                            const Spacer(),
-                            InkWell(
-                              onTap: () {
-                                Clipboard.setData(
-                                    ClipboardData(text: record.ocrText));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('已复制沟通文字到剪贴板'),
-                                    duration: Duration(seconds: 1),
-                                  ),
-                                );
-                              },
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.copy,
-                                      size: 13, color: Color(0xFF33691E)),
-                                  SizedBox(width: 2),
-                                  Text('复制',
-                                      style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: Color(0xFF33691E))),
-                                ],
-                              ),
-                            ),
-                          ],
+                        Icon(
+                          hasMsgs
+                              ? Icons.forum_outlined
+                              : (hasImg
+                                  ? Icons.image_outlined
+                                  : Icons.description_outlined),
+                          color: const Color(0xFF00897B),
+                          size: 20,
                         ),
-                        const SizedBox(height: 6),
-                        SelectableText(
-                          record.ocrText,
-                          style: const TextStyle(
-                              fontSize: 13.5,
-                              color: Color(0xFF1B5E20),
-                              height: 1.45),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            hasMsgs
+                                ? '微信对话 (${DateFormat('MM.dd HH:mm').format(record.createTime)})'
+                                : (hasImg
+                                    ? '沟通截图 (${DateFormat('yyyy.MM.dd HH:mm').format(record.createTime)})'
+                                    : '沟通备忘 (${DateFormat('yyyy.MM.dd HH:mm').format(record.createTime)})'),
+                            style: const TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline,
+                              size: 20, color: Colors.redAccent),
+                          tooltip: '删除此记录',
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _confirmDelete(context, record);
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          Navigator.pop(ctx);
-                          await _confirmDelete(context, record);
-                        },
-                        icon: const Icon(Icons.delete_outline,
-                            size: 16, color: Colors.red),
-                        label: const Text('删除记录',
-                            style: TextStyle(color: Colors.red)),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFFFFCDD2)),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    if (!hasImg) ...[
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => UploadChatPage(clueId: clue.id),
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.add_photo_alternate_outlined,
-                              size: 15),
-                          label: const Text('补传截图'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF00897B),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
+
+                  // 视图切换条（既有极速气泡又保留了原图时）
+                  if (hasMsgs && hasImg && extractedDraft == null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: true,
+                                  label: Text('⚡ 极速对话',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                                ButtonSegment(
+                                  value: false,
+                                  label: Text('🖼 压缩原图',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                              ],
+                              selected: {showBubblesTab},
+                              onSelectionChanged: (s) => setDialogState(
+                                  () => showBubblesTab = s.first),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                        ),
-                        child: const Text('关 闭'),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+
+                  // 主体展示区（微信对话气泡 / 提取预览 / 压缩原图）
+                  if ((showBubblesTab && activeMessages.isNotEmpty) ||
+                      extractedDraft != null)
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (extractedDraft != null)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE3F2FD),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  '✨ 已成功提取时间与对话气泡！点击任意气泡可微调角色或文字：',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF1565C0),
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            RepaintBoundary(
+                              key: boundaryKey,
+                              child: WeChatChatBubblesView(
+                                messages: activeMessages,
+                                editable:
+                                    isEditingBubbles || extractedDraft != null,
+                                studentTitle: studentLabel,
+                                onChanged: (next) async {
+                                  if (extractedDraft != null) {
+                                    setDialogState(
+                                        () => extractedDraft = next);
+                                  } else {
+                                    await provider.convertChatRecordToMessages(
+                                      clue.id,
+                                      record.id,
+                                      next,
+                                      stripOriginalImage: record.imageStripped,
+                                    );
+                                    setDialogState(() {});
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (extractedDraft == null)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => setDialogState(() =>
+                                        isEditingBubbles = !isEditingBubbles),
+                                    icon: Icon(
+                                      isEditingBubbles
+                                          ? Icons.check
+                                          : Icons.edit_outlined,
+                                      size: 14,
+                                    ),
+                                    label: Text(
+                                      isEditingBubbles ? '完成微调' : '微调气泡',
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(
+                                          text: record.toReadableSummary()));
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text('已复制全部对话文字'),
+                                          duration: Duration(seconds: 1),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.copy, size: 14),
+                                    label: const Text('复制对话',
+                                        style: TextStyle(fontSize: 12)),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () => _exportBubblesAsImage(
+                                        ctx, boundaryKey, activeMessages),
+                                    icon: const Icon(Icons.photo_camera_outlined,
+                                        size: 14),
+                                    label: const Text('生成长图',
+                                        style: TextStyle(fontSize: 12)),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (hasImg)
+                    Flexible(
+                      child: Container(
+                        constraints: const BoxConstraints(maxHeight: 380),
+                        color: Colors.black12,
+                        child: InteractiveViewer(
+                          child: _buildChatImageWidget(ctx, record,
+                              fit: BoxFit.contain),
+                        ),
+                      ),
+                    ),
+
+                  if (extractError != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        extractError!,
+                        style:
+                            const TextStyle(color: Colors.red, fontSize: 12),
+                      ),
+                    ),
+
+                  // 备注文本区（非纯气泡模式或有额外要点时显示）
+                  if (record.ocrText.isNotEmpty &&
+                      !showBubblesTab &&
+                      extractedDraft == null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F8E9),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFDCEDC8)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Text('提炼要点 / 沟通备注：',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF33691E))),
+                                const Spacer(),
+                                InkWell(
+                                  onTap: () {
+                                    Clipboard.setData(
+                                        ClipboardData(text: record.ocrText));
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('已复制沟通文字到剪贴板'),
+                                        duration: Duration(seconds: 1),
+                                      ),
+                                    );
+                                  },
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.copy,
+                                          size: 13, color: Color(0xFF33691E)),
+                                      SizedBox(width: 2),
+                                      Text('复制',
+                                          style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: Color(0xFF33691E))),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 110),
+                              child: SingleChildScrollView(
+                                child: SelectableText(
+                                  record.ocrText,
+                                  style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: Color(0xFF1B5E20),
+                                      height: 1.4),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // 底部操作按钮区
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                    child: extractedDraft != null
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: () async {
+                                  await provider.convertChatRecordToMessages(
+                                    clue.id,
+                                    record.id,
+                                    extractedDraft!,
+                                    stripOriginalImage: true,
+                                  );
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                            '✅ 已转为极速对话并释放原图，下次秒开加载！'),
+                                        backgroundColor: Colors.green,
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.bolt, size: 16),
+                                label: const Text('转为极速对话并释放原图（推荐）'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF00897B),
+                                  foregroundColor: Colors.white,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () async {
+                                        await provider
+                                            .convertChatRecordToMessages(
+                                          clue.id,
+                                          record.id,
+                                          extractedDraft!,
+                                          stripOriginalImage: false,
+                                        );
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            const SnackBar(
+                                              content:
+                                                  Text('✅ 已生成极速对话并保留原图'),
+                                              backgroundColor: Colors.green,
+                                            ),
+                                          );
+                                        }
+                                      },
+                                      child: const Text('保留原图并保存',
+                                          style: TextStyle(fontSize: 12.5)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextButton(
+                                      onPressed: () => setDialogState(
+                                          () => extractedDraft = null),
+                                      child: const Text('返回原图'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 老图片无气泡时，提供一键提取转化按钮
+                              if (hasImg && !hasMsgs) ...[
+                                ElevatedButton.icon(
+                                  onPressed: isExtracting
+                                      ? null
+                                      : () async {
+                                          final imgB64 = record.imageData;
+                                          if (imgB64 == null ||
+                                              imgB64.trim().isEmpty) {
+                                            await provider
+                                                .ensureClueDetailsLoaded(
+                                                    clue.id,
+                                                    forceRetry: true);
+                                            setDialogState(() {
+                                              extractError =
+                                                  '正在拉取原图，请拉取完后再点提取';
+                                            });
+                                            return;
+                                          }
+                                          final bytes =
+                                              _safeBase64Decode(imgB64);
+                                          if (bytes == null || bytes.isEmpty) {
+                                            setDialogState(() {
+                                              extractError =
+                                                  '图片解码异常，无法提取文字';
+                                            });
+                                            return;
+                                          }
+                                          setDialogState(() {
+                                            isExtracting = true;
+                                            extractError = null;
+                                          });
+                                          try {
+                                            final bubbles = await OcrService()
+                                                .recognizeChatBubbles(bytes);
+                                            if (bubbles.isEmpty) {
+                                              setDialogState(() {
+                                                isExtracting = false;
+                                                extractError =
+                                                    '未能从该图中识别出清晰对话，建议保留原图或手动补充备注';
+                                              });
+                                            } else {
+                                              setDialogState(() {
+                                                isExtracting = false;
+                                                extractedDraft = bubbles;
+                                              });
+                                            }
+                                          } catch (e) {
+                                            setDialogState(() {
+                                              isExtracting = false;
+                                              extractError = '识别异常: $e';
+                                            });
+                                          }
+                                        },
+                                  icon: isExtracting
+                                      ? const SizedBox(
+                                          width: 15,
+                                          height: 15,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white),
+                                        )
+                                      : const Icon(Icons.bolt_rounded,
+                                          size: 17),
+                                  label: Text(isExtracting
+                                      ? '正在识别对话与时间...'
+                                      : '⚡ 提取为极速对话（彻底提速瘦身）'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1976D2),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 10),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                              if (!hasImg) ...[
+                                ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            UploadChatPage(clueId: clue.id),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 15),
+                                  label: const Text('新增对话'),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF00897B),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 10),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ] else if ((record.imageData == null ||
+                                      record.imageData!.isEmpty) &&
+                                  !record.imagePath
+                                      .trim()
+                                      .startsWith('assets/')) ...[
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      provider.ensureClueDetailsLoaded(
+                                          clue.id,
+                                          forceRetry: true),
+                                  icon: const Icon(Icons.refresh, size: 15),
+                                  label: const Text('重试拉取原图'),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        _confirmDelete(context, record);
+                                      },
+                                      icon: const Icon(
+                                          Icons.delete_outline,
+                                          size: 16,
+                                          color: Colors.red),
+                                      label: const Text('删除记录',
+                                          style: TextStyle(color: Colors.red)),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                            color: Colors.red
+                                                .withValues(alpha: 0.45)),
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 10),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => Navigator.pop(ctx),
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 10),
+                                      ),
+                                      child: const Text('关 闭'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1887,15 +2355,21 @@ class _ChatRecordsSection extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final imgCount = validRecords.where((cr) => cr.hasImage).length;
-    final noteCount = validRecords.length - imgCount;
-    String countLabel = '${validRecords.length}条';
-    if (imgCount > 0 && noteCount == 0) {
+    final bubbleCount = validRecords.where((cr) => cr.hasMessages).length;
+    final imgCount =
+        validRecords.where((cr) => !cr.hasMessages && cr.hasImage).length;
+    final noteCount = validRecords.length - bubbleCount - imgCount;
+    final String countLabel;
+    if (imgCount > 0 && bubbleCount == 0 && noteCount == 0) {
       countLabel = '$imgCount张';
-    } else if (imgCount > 0 && noteCount > 0) {
-      countLabel = '$imgCount张截图 + $noteCount条文字备忘';
-    } else if (imgCount == 0 && noteCount > 0) {
-      countLabel = '$noteCount条文字备忘';
+    } else {
+      final parts = <String>[
+        if (bubbleCount > 0) '$bubbleCount段极速对话',
+        if (imgCount > 0) '$imgCount张截图',
+        if (noteCount > 0) '$noteCount条文字备忘',
+      ];
+      countLabel =
+          parts.isNotEmpty ? parts.join(' + ') : '${validRecords.length}条';
     }
 
     return Container(
@@ -1967,8 +2441,85 @@ class _ChatRecordsSection extends StatelessWidget {
               itemBuilder: (context, idx) {
                 final rec = validRecords[idx];
                 final hasImg = rec.hasImage;
+                final hasMsgs = rec.hasMessages;
 
-                // 区分图片卡片与文字备忘卡片排版
+                // 1. 优先展示极速微信气泡对话卡片（0延迟秒渲染）
+                if (hasMsgs) {
+                  return GestureDetector(
+                    onTap: () => _showFullImage(context, rec),
+                    child: Container(
+                      width: 172,
+                      margin: const EdgeInsets.only(right: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: const Color(0xFF80CBC4), width: 1.2),
+                        color: const Color(0xFFEDEDED),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFE0F2F1),
+                              borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(9)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.bolt_rounded,
+                                    size: 12, color: Color(0xFF00796B)),
+                                const SizedBox(width: 2),
+                                Expanded(
+                                  child: Text(
+                                    '极速对话 · ${rec.messages.length}条',
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF00796B),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (hasImg)
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 3),
+                                    child: Icon(Icons.image_outlined,
+                                        size: 11, color: Color(0xFF00796B)),
+                                  ),
+                                InkWell(
+                                  onTap: () => _confirmDelete(context, rec),
+                                  child: const Icon(Icons.close,
+                                      size: 12, color: Colors.grey),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                  bottom: Radius.circular(9)),
+                              child: SingleChildScrollView(
+                                physics: const NeverScrollableScrollPhysics(),
+                                child: WeChatChatBubblesView(
+                                  messages: rec.messages,
+                                  compact: true,
+                                  studentTitle: clue.wxNick.isNotEmpty
+                                      ? clue.wxNick
+                                      : '学员',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                // 2. 尚未转化的老截图卡片（已配备本地永久缓存加速）
                 if (hasImg) {
                   return GestureDetector(
                     onTap: () => _showFullImage(context, rec),
@@ -1989,7 +2540,8 @@ class _ChatRecordsSection extends StatelessWidget {
                                   top: Radius.circular(9)),
                               child: SizedBox(
                                 width: double.infinity,
-                                child: _buildChatImageWidget(rec, fit: BoxFit.cover),
+                                child: _buildChatImageWidget(context, rec,
+                                    fit: BoxFit.cover),
                               ),
                             ),
                           ),

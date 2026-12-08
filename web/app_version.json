@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "1.0.13",
-  "title": "发现新版本 V1.0.13",
-  "changelog": "1. 彻底修复 PWA 与多端修改密码不生效/被默认密码反洗覆盖的问题\n2. 禁止新设备/清缓存打开时将默认初始密码 admin123 上传覆盖云端真实密码\n3. 新增账号密码更新时间保护时间戳，云端接口与前端同步双向校验防覆盖\n4. 修改密码弹窗直接等待云端落盘结果并如实提示同步状态，全系统测试全绿通过",
+  "versionCode": 15,
+  "versionName": "1.0.14",
+  "title": "发现新版本 V1.0.14",
+  "changelog": "1. 全新上线「聊天截图智能提取为极速对话气泡」：保留居中聊天时间戳与左右微信气泡（<1KB 秒开，支持微调与一键生成长图）\n2. 新增「同时附带高压缩原图」可选开关（默认极速对话，转账/证件按需保留 JPEG 高压缩原图）\n3. 全端内置历史老图片 Browser CacheStorage / 本地永久缓存，并新增单张与「我的」页批量提取瘦身工具\n4. 全系统 92 项自动化回归测试全绿通过",
   "downloadUrl": "https://milics.github.io/crm-app/download.html",
   "forceUpdate": false,
-  "publishTime": "2026-12-02"
+  "publishTime": "2026-12-08"
 }

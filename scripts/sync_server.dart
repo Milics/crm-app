@@ -165,7 +165,9 @@ void main() async {
       final img = m['imageData']?.toString().trim() ?? '';
       final path = m['imagePath']?.toString().trim() ?? '';
       final ocr = m['ocrText']?.toString().trim() ?? '';
-      return img.isNotEmpty || path.isNotEmpty || ocr.isNotEmpty;
+      final msgs = m['messages'];
+      final hasMsgs = msgs is List && msgs.isNotEmpty;
+      return img.isNotEmpty || path.isNotEmpty || ocr.isNotEmpty || hasMsgs;
     }
 
     final chatMap = <String, Map<String, dynamic>>{};
@@ -185,11 +187,32 @@ void main() async {
         if (idStr != null && !allDeletedChatRecordIds.contains(idStr)) {
           final oldChat = chatMap[idStr];
           if (oldChat != null) {
-            final incomingImg = m['imageData']?.toString();
-            final oldImg = oldChat['imageData']?.toString();
-            if ((incomingImg == null || incomingImg.isEmpty) &&
-                (oldImg != null && oldImg.isNotEmpty)) {
-              m['imageData'] = oldChat['imageData'];
+            final bool stripped =
+                m['imageStripped'] == true || oldChat['imageStripped'] == true;
+            if (stripped) {
+              m['imageStripped'] = true;
+              m['imageData'] = null;
+              m['imagePath'] = '';
+            } else {
+              final incomingImg = m['imageData']?.toString();
+              final oldImg = oldChat['imageData']?.toString();
+              if ((incomingImg == null || incomingImg.isEmpty) &&
+                  (oldImg != null && oldImg.isNotEmpty)) {
+                m['imageData'] = oldChat['imageData'];
+              }
+            }
+            // 保全结构化气泡消息（优先非空、条数较多者）
+            final incomingMsgs = m['messages'] as List?;
+            final oldMsgs = oldChat['messages'] as List?;
+            if ((incomingMsgs == null || incomingMsgs.isEmpty) &&
+                oldMsgs != null &&
+                oldMsgs.isNotEmpty) {
+              m['messages'] = oldMsgs;
+            }
+            final incomingOcr = m['ocrText']?.toString() ?? '';
+            final oldOcr = oldChat['ocrText']?.toString() ?? '';
+            if (incomingOcr.trim().isEmpty && oldOcr.trim().isNotEmpty) {
+              m['ocrText'] = oldOcr;
             }
           }
           chatMap[idStr] = m;
@@ -873,6 +896,7 @@ void main() async {
         final bodyStr = await utf8.decodeStream(req);
         final body = jsonDecode(bodyStr) as Map<String, dynamic>;
         final base64Image = body['base64Image']?.toString() ?? '';
+        final withLayout = body['withLayout'] == true;
 
         if (base64Image.isEmpty) {
           req.response
@@ -883,7 +907,7 @@ void main() async {
           continue;
         }
 
-        // 调用通用高精度 OCR 接口进行文字提取
+        // 调用通用高精度 OCR 接口进行文字提取（支持返回排版坐标以还原时间与左右气泡）
         final client = HttpClient();
         client.connectionTimeout = const Duration(seconds: 25);
         final ocrUrl = Uri.parse('https://api.ocr.space/parse/image');
@@ -891,7 +915,8 @@ void main() async {
         extReq.headers.set('apikey', 'K87899142388957');
         extReq.headers.set('Content-Type', 'application/x-www-form-urlencoded');
 
-        final postData = 'language=chs&isOverlayRequired=false&base64Image=${Uri.encodeQueryComponent("data:image/jpeg;base64,$base64Image")}';
+        final postData =
+            'language=chs&OCREngine=2&isOverlayRequired=${withLayout ? 'true' : 'false'}&base64Image=${Uri.encodeQueryComponent("data:image/jpeg;base64,$base64Image")}';
         extReq.write(postData);
         final extResp = await extReq.close();
         final respText = await utf8.decodeStream(extResp);
@@ -899,11 +924,19 @@ void main() async {
 
         if (respJson['ParsedResults'] != null &&
             (respJson['ParsedResults'] as List).isNotEmpty) {
-          final parsedText = respJson['ParsedResults'][0]['ParsedText']?.toString() ?? '';
+          final firstResult = respJson['ParsedResults'][0];
+          final parsedText = firstResult['ParsedText']?.toString() ?? '';
+          final overlayLines = (firstResult['TextOverlay'] is Map)
+              ? (firstResult['TextOverlay']['Lines'] as List<dynamic>? ?? [])
+              : <dynamic>[];
           req.response
             ..headers.contentType = ContentType.json
             ..statusCode = HttpStatus.ok
-            ..write(jsonEncode({'success': true, 'rawText': parsedText}));
+            ..write(jsonEncode({
+              'success': true,
+              'rawText': parsedText,
+              if (withLayout) 'lines': overlayLines,
+            }));
         } else {
           final err = respJson['ErrorMessage']?.toString() ?? '未能从截图中识别出文字';
           req.response

@@ -10,6 +10,8 @@ import '../data/default_materials.dart';
 import '../services/firestore_service.dart';
 import '../services/tencent_cloudbase_service.dart';
 import '../services/crm_sync_service.dart';
+import '../services/image_cache_service.dart';
+import '../services/ocr_service.dart';
 import '../models/initial_real_clues.dart';
 
 /// 全局状态管理 Provider
@@ -17,6 +19,14 @@ class AppProvider extends ChangeNotifier {
   final FirestoreService _firestoreService = FirestoreService();
   final TencentCloudBaseService _tencentService = TencentCloudBaseService();
   final CrmSyncService _crmSyncService = CrmSyncService();
+  final ImageCacheService _imageCache = ImageCacheService();
+  final Set<String> _detailFetchAttemptedClueIds = {};
+  final Set<String> _detailFetchingClueIds = {};
+
+  bool isClueImageLoading(String clueId) =>
+      _detailFetchingClueIds.contains(clueId);
+  bool hasAttemptedDetailFetch(String clueId) =>
+      _detailFetchAttemptedClueIds.contains(clueId);
 
   // 用户与权限管理
   final List<AppUser> _users = [];
@@ -896,21 +906,41 @@ class AppProvider extends ChangeNotifier {
     }
 
     ChatRecord mergeTwoChats(ChatRecord existing, ChatRecord incoming) {
+      // 若任一方已主动执行“提取为极速对话并释放原图”，尊重瘦身结果，防止旧端复活大图
+      final bool stripped = existing.imageStripped || incoming.imageStripped;
       final existingHasImg =
           existing.imageData != null && existing.imageData!.trim().isNotEmpty;
       final incomingHasImg =
           incoming.imageData != null && incoming.imageData!.trim().isNotEmpty;
-      final bestImg = existingHasImg
-          ? existing.imageData
-          : (incomingHasImg ? incoming.imageData : null);
-      final bestPath =
-          existing.imagePath.isNotEmpty ? existing.imagePath : incoming.imagePath;
+      final bestImg = stripped
+          ? null
+          : (existingHasImg
+              ? existing.imageData
+              : (incomingHasImg ? incoming.imageData : null));
+      final bestPath = stripped
+          ? ''
+          : (existing.imagePath.isNotEmpty
+              ? existing.imagePath
+              : incoming.imagePath);
       final bestOcr =
           existing.ocrText.isNotEmpty ? existing.ocrText : incoming.ocrText;
+      final bestMsgs = incoming.messages.length > existing.messages.length
+          ? incoming.messages
+          : (existing.messages.isNotEmpty
+              ? existing.messages
+              : incoming.messages);
+
+      if (stripped) {
+        unawaited(_imageCache.removeCachedImage(existing.id));
+      }
+
       return existing.copyWith(
         imageData: bestImg,
+        clearImageData: stripped,
         imagePath: bestPath,
         ocrText: bestOcr,
+        messages: bestMsgs,
+        imageStripped: stripped,
       );
     }
 
@@ -935,9 +965,13 @@ class AppProvider extends ChangeNotifier {
       final remoteMatch =
           remote.chatRecords.where((rc) => isSameChat(rc, mc)).firstOrNull;
       if (remoteMatch == null ||
-          ((remoteMatch.imageData == null || remoteMatch.imageData!.isEmpty) &&
+          (!mc.imageStripped &&
+              (remoteMatch.imageData == null ||
+                  remoteMatch.imageData!.isEmpty) &&
               mc.imageData != null &&
-              mc.imageData!.isNotEmpty)) {
+              mc.imageData!.isNotEmpty) ||
+          (mc.imageStripped && !remoteMatch.imageStripped) ||
+          mc.messages.length > remoteMatch.messages.length) {
         localHasNewChats = true;
       }
     }
@@ -1510,42 +1544,111 @@ class AppProvider extends ChangeNotifier {
     return false;
   }
 
-  /// 按需拉取单学员的高清聊天截图原图（用于学员详情页/时间轴，仅拉取单条线索，数据量小且极速响应）
-  Future<void> ensureClueDetailsLoaded(String clueId) async {
+  /// 按需加载单学员的聊天图片（优先读取本地永久缓存，未命中再从云端拉取并永久缓存）
+  Future<void> ensureClueDetailsLoaded(String clueId,
+      {bool forceRetry = false}) async {
     final idx = _clues.indexWhere((c) => c.id == clueId);
     if (idx == -1) return;
     final current = _clues[idx];
 
-    // 若本地已有聊天记录且图片已具备，无需重复请求
-    final hasMissingImages = current.chatRecords.any(
-        (cr) => (cr.imageData == null || cr.imageData!.isEmpty));
-    if (!hasMissingImages) return;
+    if (forceRetry) {
+      _detailFetchAttemptedClueIds.remove(clueId);
+    }
+
+    // 检查是否仍有需要加载图片数据的记录（主动释放原图或内置assets图不拉取）
+    final missingList = current.chatRecords
+        .where((cr) =>
+            !cr.imageStripped &&
+            !cr.imagePath.trim().startsWith('assets/') &&
+            cr.imagePath.trim().isNotEmpty &&
+            (cr.imageData == null || cr.imageData!.isEmpty))
+        .toList();
+    if (missingList.isEmpty) return;
+
+    // 1. 先尝试从本地永久缓存（Browser CacheStorage / 本地存储）极速恢复，0 网络耗时！
+    bool restoredFromLocalCache = false;
+    final localFilledChats = <ChatRecord>[];
+    bool stillMissingAfterLocal = false;
+
+    for (final cr in current.chatRecords) {
+      if (!cr.imageStripped &&
+          !cr.imagePath.trim().startsWith('assets/') &&
+          cr.imagePath.trim().isNotEmpty &&
+          (cr.imageData == null || cr.imageData!.isEmpty)) {
+        final cached = await _imageCache.getCachedImage(cr.id);
+        if (cached != null && cached.isNotEmpty) {
+          localFilledChats.add(cr.copyWith(imageData: cached));
+          restoredFromLocalCache = true;
+        } else {
+          localFilledChats.add(cr);
+          stillMissingAfterLocal = true;
+        }
+      } else {
+        localFilledChats.add(cr);
+      }
+    }
+
+    if (restoredFromLocalCache) {
+      final latestIdx = _clues.indexWhere((c) => c.id == clueId);
+      if (latestIdx != -1) {
+        _clues[latestIdx] =
+            _clues[latestIdx].copyWith(chatRecords: localFilledChats);
+        notifyListeners();
+        debugPrint('⚡ [ImageCache] 从本地永久缓存秒读学员 ${current.wxNick} 的历史聊天截图！');
+      }
+    }
+
+    if (!stillMissingAfterLocal) return;
+    if (_detailFetchingClueIds.contains(clueId) ||
+        (!forceRetry && _detailFetchAttemptedClueIds.contains(clueId))) {
+      return;
+    }
+
+    _detailFetchingClueIds.add(clueId);
+    notifyListeners();
 
     try {
       final remoteClue = await _crmSyncService.fetchClueDetail(clueId);
       if (remoteClue != null && remoteClue.chatRecords.isNotEmpty) {
-        final updatedChats = <ChatRecord>[];
-        for (final localCr in current.chatRecords) {
-          final matchedRemote = remoteClue.chatRecords
-              .where((rc) =>
-                  rc.id == localCr.id ||
-                  (rc.ocrText.isNotEmpty && rc.ocrText.trim() == localCr.ocrText.trim()))
-              .firstOrNull;
-          if (matchedRemote != null &&
-              matchedRemote.imageData != null &&
-              matchedRemote.imageData!.isNotEmpty) {
-            updatedChats.add(localCr.copyWith(imageData: matchedRemote.imageData));
-          } else {
-            updatedChats.add(localCr);
+        final latestIdx = _clues.indexWhere((c) => c.id == clueId);
+        if (latestIdx != -1) {
+          final latest = _clues[latestIdx];
+          final updatedChats = <ChatRecord>[];
+          for (final localCr in latest.chatRecords) {
+            if (localCr.imageStripped ||
+                (localCr.imageData != null && localCr.imageData!.isNotEmpty)) {
+              updatedChats.add(localCr);
+              continue;
+            }
+            final matchedRemote = remoteClue.chatRecords
+                .where((rc) =>
+                    rc.id == localCr.id ||
+                    (rc.ocrText.isNotEmpty &&
+                        rc.ocrText.trim() == localCr.ocrText.trim()))
+                .firstOrNull;
+            if (matchedRemote != null &&
+                matchedRemote.imageData != null &&
+                matchedRemote.imageData!.isNotEmpty) {
+              // 拉取成功后立刻写入本地永久缓存，下次打开直接秒出图
+              unawaited(_imageCache.cacheImage(
+                  localCr.id, matchedRemote.imageData!));
+              updatedChats
+                  .add(localCr.copyWith(imageData: matchedRemote.imageData));
+            } else {
+              updatedChats.add(localCr);
+            }
           }
-        }
 
-        _clues[idx] = current.copyWith(chatRecords: updatedChats);
-        notifyListeners();
-        debugPrint('🟢 [CrmSync] 已成功按需为学员 ${current.wxNick} (ID: $clueId) 补齐高清微信原图！');
+          _clues[latestIdx] = latest.copyWith(chatRecords: updatedChats);
+          debugPrint('🟢 [CrmSync] 已成功按需为学员 ${current.wxNick} (ID: $clueId) 补齐并缓存微信原图！');
+        }
       }
     } catch (e) {
       debugPrint('⚠️ [CrmSync] 按需拉取学员图片异常: $e');
+    } finally {
+      _detailFetchingClueIds.remove(clueId);
+      _detailFetchAttemptedClueIds.add(clueId);
+      notifyListeners();
     }
   }
 
@@ -2551,17 +2654,146 @@ class AppProvider extends ChangeNotifier {
     return true;
   }
 
-  // 批量追加聊天截图并触发云端与本地双向同步
+  // 批量追加聊天截图/气泡记录并触发云端与本地双向同步
   Future<void> addChatRecords(String clueId, List<ChatRecord> records) async {
     final clue = getClueById(clueId);
     if (clue != null) {
-      // 仅追加具备真实内容（有图或有文本）的有效记录
+      // 仅追加具备真实内容（有图、有气泡或有文本）的有效记录
       final validRecords = records.where((r) => r.isValid).toList();
       if (validRecords.isEmpty) return;
+      for (final rec in validRecords) {
+        if (!rec.imageStripped &&
+            rec.imageData != null &&
+            rec.imageData!.trim().isNotEmpty) {
+          unawaited(_imageCache.cacheImage(rec.id, rec.imageData!));
+        }
+      }
       clue.chatRecords.addAll(validRecords);
       notifyListeners();
       await _saveClues(changedClue: clue);
     }
+  }
+
+  /// 更新单条聊天记录的结构化对话气泡（支持“提取后释放原图瘦身”或“仅补充气泡保留原图”）
+  Future<bool> convertChatRecordToMessages(
+    String clueId,
+    String chatRecordId,
+    List<ChatBubbleItem> messages, {
+    String? extraNotes,
+    bool stripOriginalImage = true,
+  }) async {
+    final idx = _clues.indexWhere((c) => c.id == clueId);
+    if (idx == -1) return false;
+    final current = _clues[idx];
+
+    final updatedChats = <ChatRecord>[];
+    bool updated = false;
+    for (final cr in current.chatRecords) {
+      if (cr.id == chatRecordId) {
+        final summaryText = (extraNotes != null && extraNotes.trim().isNotEmpty)
+            ? extraNotes.trim()
+            : messages
+                .map((m) => m.sender == ChatBubbleSender.time
+                    ? '[${m.text}]'
+                    : '${m.sender.label}: ${m.text}')
+                .join('\n');
+        updatedChats.add(
+          cr.copyWith(
+            messages: messages,
+            ocrText: summaryText.isNotEmpty ? summaryText : cr.ocrText,
+            clearImageData: stripOriginalImage,
+            imagePath: stripOriginalImage ? '' : cr.imagePath,
+            imageStripped: stripOriginalImage,
+          ),
+        );
+        if (stripOriginalImage) {
+          unawaited(_imageCache.removeCachedImage(cr.id));
+        }
+        updated = true;
+      } else {
+        updatedChats.add(cr);
+      }
+    }
+    if (!updated) return false;
+
+    _clues[idx] = current.copyWith(chatRecords: updatedChats);
+    notifyListeners();
+    await _saveClues(changedClue: _clues[idx]);
+    return true;
+  }
+
+  /// 扫描所有包含历史老图片、尚未转为结构化气泡的聊天记录（供批量瘦身工具展示）
+  List<({Clue clue, ChatRecord record})> get legacyImageChatRecords {
+    final list = <({Clue clue, ChatRecord record})>[];
+    for (final clue in accessibleClues) {
+      for (final cr in clue.chatRecords) {
+        if (cr.hasImage && cr.messages.isEmpty) {
+          list.add((clue: clue, record: cr));
+        }
+      }
+    }
+    return list;
+  }
+
+  /// 批量将历史老图片提取为带时间戳的极速气泡对话
+  Future<({int converted, int failed})> batchConvertLegacyChatImages({
+    required bool stripOriginalImage,
+    void Function(int done, int total, String clueNick)? onProgress,
+  }) async {
+    final targets = legacyImageChatRecords;
+    if (targets.isEmpty) return (converted: 0, failed: 0);
+
+    int converted = 0;
+    int failed = 0;
+    final ocr = OcrService();
+
+    for (int i = 0; i < targets.length; i++) {
+      final target = targets[i];
+      onProgress?.call(i + 1, targets.length, target.clue.wxNick);
+      try {
+        String? b64 = target.record.imageData;
+        if (b64 == null || b64.trim().isEmpty) {
+          b64 = await _imageCache.getCachedImage(target.record.id);
+        }
+        if (b64 == null || b64.trim().isEmpty) {
+          await ensureClueDetailsLoaded(target.clue.id, forceRetry: true);
+          final refreshedClue = getClueById(target.clue.id);
+          final refreshedRec = refreshedClue?.chatRecords
+              .where((r) => r.id == target.record.id)
+              .firstOrNull;
+          b64 = refreshedRec?.imageData;
+        }
+        if (b64 == null || b64.trim().isEmpty) {
+          failed++;
+          continue;
+        }
+
+        final cleanB64 = b64.contains(',') ? b64.split(',').last : b64;
+        final bytes = base64Decode(cleanB64.trim());
+        final bubbles = await ocr.recognizeChatBubbles(bytes);
+        if (bubbles.isEmpty) {
+          failed++;
+          continue;
+        }
+
+        final ok = await convertChatRecordToMessages(
+          target.clue.id,
+          target.record.id,
+          bubbles,
+          stripOriginalImage: stripOriginalImage,
+        );
+        if (ok) {
+          converted++;
+        } else {
+          failed++;
+        }
+      } catch (e) {
+        debugPrint('⚠️ [BatchConvert] 转换 ${target.clue.wxNick} 失败: $e');
+        failed++;
+      }
+    }
+
+    return (converted: converted, failed: failed);
   }
 
   /// 物理删除单条聊天截图记录，记入墓碑并双向同步至云端与本地
@@ -2582,6 +2814,7 @@ class AppProvider extends ChangeNotifier {
       deletedChatRecordIds: updatedDeletedChats,
     );
 
+    unawaited(_imageCache.removeCachedImage(chatRecordId));
     await _saveClues(changedClue: _clues[idx]);
     notifyListeners();
     return true;
