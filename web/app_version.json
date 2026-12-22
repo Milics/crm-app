@@ -1,9 +1,9 @@
 {
-  "versionCode": 15,
-  "versionName": "1.0.14",
-  "title": "发现新版本 V1.0.14",
-  "changelog": "1. 全新上线「聊天截图智能提取为极速对话气泡」：保留居中聊天时间戳与左右微信气泡（<1KB 秒开，支持微调与一键生成长图）\n2. 新增「同时附带高压缩原图」可选开关（默认极速对话，转账/证件按需保留 JPEG 高压缩原图）\n3. 全端内置历史老图片 Browser CacheStorage / 本地永久缓存，并新增单张与「我的」页批量提取瘦身工具\n4. 全系统 92 项自动化回归测试全绿通过",
+  "versionCode": 16,
+  "versionName": "1.0.15",
+  "title": "发现新版本 V1.0.15",
+  "changelog": "1. 优化 iOS 最新系统（iOS 26+）桌面 PWA 顶部状态栏色差问题，尽量消除系统顶栏玻璃压暗遮罩\n2. 保持与标题栏一致的纯正主题蓝视觉体验",
   "downloadUrl": "https://milics.github.io/crm-app/download.html",
   "forceUpdate": false,
-  "publishTime": "2026-12-08"
+  "publishTime": "2026-12-22"
 }
