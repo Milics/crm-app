@@ -196,9 +196,27 @@
     .reload-btn:active {
       transform: scale(0.96);
     }
+
+    /* 适配 iOS 26+ Liquid Glass 顶部状态栏渐进模糊/压暗层消除锚点 */
+    @media (display-mode: standalone), (max-width: 1024px) {
+      .ios-blur-fix {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 11px;
+        z-index: 2147483647;
+        pointer-events: none;
+        background-color: #1976D2;
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
+    }
   </style>
 </head>
 <body>
+  <!-- iOS 26+ 状态栏纯色透传防压暗锚点（零可见像素且穿透点击） -->
+  <div class="ios-blur-fix" aria-hidden="true"></div>
   <!-- 极速启动屏（真实字节进度 + 本地缓存秒开） -->
   <div id="loading-splash">
     <div class="splash-card">
@@ -224,10 +242,10 @@
 
   <script>
     // ══════════════════════════════════════════════════════════════
-    // 🚀 CRM 移动网页版多线 CDN 竞速 + CacheStorage 秒开引擎 (V1.0.14)
+    // 🚀 CRM 移动网页版多线 CDN 竞速 + CacheStorage 秒开引擎 (V1.0.15)
     // ══════════════════════════════════════════════════════════════
-    var CRM_WEB_TAG = 'web-v1.0.14';
-    var CRM_CACHE_NAME = 'crm-web-cache-v14';
+    var CRM_WEB_TAG = 'web-v1.0.15';
+    var CRM_CACHE_NAME = 'crm-web-cache-v15';
     var CDN_BASES = [
       { name: '极速专线 A (Fastly)', url: 'https://fastly.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },
       { name: '极速专线 B (Gcore)', url: 'https://gcore.jsdelivr.net/gh/Milics/crm-app@' + CRM_WEB_TAG + '/' },

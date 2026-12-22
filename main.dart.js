@@ -57106,7 +57106,7 @@ q=n?"\u5df2\u8fde\u901a":"\u79bb\u7ebf\u6a21\u5f0f"
 n=n?B.ar:B.aJ
 r.push(A.kJ(n,B.Ue,B.nu,new A.asH(s,a,b),"\u7ed1\u5b9a\u4e91\u7aef\u514d\u8d39\u57df\u540d\uff0c\u5b9e\u73b0\u5f02\u5730\u514d\u5f00\u7535\u8111\u5b9e\u65f6\u4e92\u901a","\u4e91\u7aef\u540c\u6b65\u4e0e\u516c\u7f51\u914d\u7f6e",p,q))
 r.push(A.kJ(p,B.p0,B.OC,new A.asI(s,a,b),"\u4fee\u6539\u5f53\u524d\u8d26\u53f7\u7684\u767b\u5f55\u5bc6\u7801","\u4fee\u6539\u6211\u7684\u5bc6\u7801",p,p))
-r.push(A.kJ(p,B.U9,B.n,new A.asJ(a),"\u5f53\u524d\u7248\u672c V1.0.14\uff08\u70b9\u51fb\u68c0\u6d4b\u4e91\u7aef\u6700\u65b0\u7248\u5e76\u4e00\u952e\u66f4\u65b0\uff09","\u68c0\u67e5\u8f6f\u4ef6\u66f4\u65b0",p,p))
+r.push(A.kJ(p,B.U9,B.n,new A.asJ(a),"\u5f53\u524d\u7248\u672c V1.0.15\uff08\u70b9\u51fb\u68c0\u6d4b\u4e91\u7aef\u6700\u65b0\u7248\u5e76\u4e00\u952e\u66f4\u65b0\uff09","\u68c0\u67e5\u8f6f\u4ef6\u66f4\u65b0",p,p))
 r.push(A.kJ(p,B.oZ,B.nt,new A.asA(s,a),p,"\u5173\u4e8e CRM \u7cfb\u7edf",p,p))
 r.push(B.av)
 r.push(A.kJ(p,B.SN,B.Y,new A.asB(s,a,b),p,"\u9000\u51fa\u767b\u5f55",B.Y,p))
@@ -57361,7 +57361,7 @@ q.f="\u2705 \u5904\u7406\u5b8c\u6210\uff1a\u6210\u529f\u8f6c\u6362 "+s.a+" \u5f2
 $S:0}
 A.arN.prototype={
 $1(a){var s="assets/images/logo.png",r=null,q=t.p,p=A.a6(A.a([A.jd(A.K(6),A.Um(s,new A.arJ(),B.ka,24,24),B.bh),B.G,B.ajt],q),B.k,B.e,B.i,0,r),o=A.K(16),n=A.aL(B.bu,1)
-o=A.aa(A.a([A.R(r,A.jd(A.K(12),A.Um(s,new A.arK(),B.eu,r,r),B.bh),B.j,r,r,new A.U(B.iB,r,n,o,r,r,B.l),r,64,r,r,B.eI,r,r,64),B.C,B.aib,B.a9,A.q("\u7248\u672c\uff1aV1.0.14 (Release)",r,r,r,r,B.afj,r,r,r),B.bJ,B.aiU,B.a9,B.ajA],q),B.k,B.e,B.K)
+o=A.aa(A.a([A.R(r,A.jd(A.K(12),A.Um(s,new A.arK(),B.eu,r,r),B.bh),B.j,r,r,new A.U(B.iB,r,n,o,r,r,B.l),r,64,r,r,B.eI,r,r,64),B.C,B.aib,B.a9,A.q("\u7248\u672c\uff1aV1.0.15 (Release)",r,r,r,r,B.afj,r,r,r),B.bJ,B.aiU,B.a9,B.ajA],q),B.k,B.e,B.K)
 return A.h_(A.a([A.ip(B.p6,B.alb,new A.arL(a,this.a),r),A.ev(!1,B.akS,r,r,r,r,r,r,new A.arM(a),r,r)],q),o,r,p)},
 $S:30}
 A.arJ.prototype={
@@ -129793,7 +129793,7 @@ B.aiJ=new A.M("\u786e\u5b9a",null,null,null,null,null,null,null,null,null,null)
 B.aiL=new A.M("\u8d26\u53f7\u7ba1\u7406",null,B.eV,null,null,null,null,null,null,null,null)
 B.HU=new A.h(!0,B.f,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null)
 B.aiN=new A.M("\u9000\u51fa",null,B.HU,null,null,null,null,null,null,null,null)
-B.aiR=new A.M("\u4e13\u5347\u672c\u62db\u751f CRM  v1.0.14 (Release)",null,B.cj,null,null,null,null,null,null,null,null)
+B.aiR=new A.M("\u4e13\u5347\u672c\u62db\u751f CRM  v1.0.15 (Release)",null,B.cj,null,null,null,null,null,null,null,null)
 B.aiS=new A.M("\u516c\u7f51\u4e91\u7aef\u57df\u540d / \u72ec\u7acb\u670d\u52a1\u5668\u5730\u5740\uff1a",null,B.eU,null,null,null,null,null,null,null,null)
 B.aiU=new A.M("\u9002\u7528\u5bf9\u8c61\uff1a\u4e13\u5347\u672c\u62db\u751f\u56e2\u961f / \u54a8\u8be2\u987e\u95ee",null,B.dS,null,null,null,null,null,null,null,null)
 B.aiV=new A.M("\u6e05\u9664\u6240\u6709\u7b5b\u9009\u6761\u4ef6",null,null,null,null,null,null,null,null,null,null)
