@@ -1,9 +1,0 @@
-{
-  "versionCode": 16,
-  "versionName": "1.0.15",
-  "title": "发现新版本 V1.0.15",
-  "changelog": "1. 优化 iOS 最新系统（iOS 26+）桌面 PWA 顶部状态栏色差问题，尽量消除系统顶栏玻璃压暗遮罩\n2. 保持与标题栏一致的纯正主题蓝视觉体验",
-  "downloadUrl": "https://milics.github.io/crm-app/download.html",
-  "forceUpdate": false,
-  "publishTime": "2026-12-22"
-}
